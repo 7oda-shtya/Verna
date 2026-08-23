@@ -1,5 +1,9 @@
 import { useCallback, useRef, useState } from 'react'
-import { Image, Pressable, SafeAreaView, ScrollView, Text, View } from 'react-native'
+import { Image, Pressable, ScrollView, Text, View } from 'react-native'
+// Fixed: this was importing SafeAreaView from 'react-native' directly, which is an
+// iOS-only shim (a no-op on Android). Every other screen in the app correctly imports it
+// from 'react-native-safe-area-context' instead — this now matches that.
+import { SafeAreaView } from 'react-native-safe-area-context'
 import { useDispatch, useSelector } from 'react-redux'
 import { useFocusEffect } from '@react-navigation/native'
 import { Ionicons } from '@expo/vector-icons'

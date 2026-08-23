@@ -1,5 +1,8 @@
 import React, { useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, Text, View } from 'react-native';
+// Fixed: no SafeAreaView at all before, so the "عروضي" title started drawing right under
+// the status bar/notch — matches the rest of the app's import source.
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { useDispatch, useSelector } from 'react-redux';
 import { useTheme } from '../../theme/useTheme';
 import { cancelOffer } from '../../redux/slices/driver/tripSlice';
@@ -29,36 +32,38 @@ export default function MyOffers() {
   };
 
   return (
-    <ScrollView style={{ flex: 1, backgroundColor: theme.colors.background }} contentContainerStyle={{ padding: 18, gap: 14 }}>
-      <Text style={{ ...theme.typography.display, color: colors.textPrimary }}>عروضي</Text>
+    <SafeAreaView style={{ flex: 1, backgroundColor: theme.colors.background }} edges={['top']}>
+      <ScrollView style={{ flex: 1, backgroundColor: theme.colors.background }} contentContainerStyle={{ padding: 18, gap: 14 }}>
+        <Text style={{ ...theme.typography.display, color: colors.textPrimary }}>عروضي</Text>
 
-      {!offers.length ? (
-        <Text style={{ color: colors.textSecondary, textAlign: 'center', marginTop: 60 }}>لا توجد عروض مرسلة الآن.</Text>
-      ) : null}
+        {!offers.length ? (
+          <Text style={{ color: colors.textSecondary, textAlign: 'center', marginTop: 60 }}>لا توجد عروض مرسلة الآن.</Text>
+        ) : null}
 
-      {offers.map((offer: any) => {
-        const trip = offer.trip;
-        const statusTag = STATUS_TAGS[offer.status] || STATUS_TAGS.PENDING;
-        return (
-          <View key={offer.id} style={{ padding: 16, gap: 10, borderRadius: 18, backgroundColor: colors.surface, borderColor: colors.border, borderWidth: theme.borderWidths.subtle }}>
-            <View style={{ flexDirection: 'row-reverse', justifyContent: 'space-between', alignItems: 'flex-start', gap: 10 }}>
-              <Text style={{ flex: 1, color: colors.textPrimary, fontWeight: '800', textAlign: 'right' }}>
-                {trip ? `${trip.startName || 'نقطة البداية'} ← ${trip.endName || 'الوجهة'}` : 'تفاصيل الرحلة غير متاحة'}
-              </Text>
-              <Tag color={statusTag.color}>{statusTag.label}</Tag>
+        {offers.map((offer: any) => {
+          const trip = offer.trip;
+          const statusTag = STATUS_TAGS[offer.status] || STATUS_TAGS.PENDING;
+          return (
+            <View key={offer.id} style={{ padding: 16, gap: 10, borderRadius: 18, backgroundColor: colors.surface, borderColor: colors.border, borderWidth: theme.borderWidths.subtle }}>
+              <View style={{ flexDirection: 'row-reverse', justifyContent: 'space-between', alignItems: 'flex-start', gap: 10 }}>
+                <Text style={{ flex: 1, color: colors.textPrimary, fontWeight: '800', textAlign: 'right' }}>
+                  {trip ? `${trip.startName || 'نقطة البداية'} ← ${trip.endName || 'الوجهة'}` : 'تفاصيل الرحلة غير متاحة'}
+                </Text>
+                <Tag color={statusTag.color}>{statusTag.label}</Tag>
+              </View>
+              <View style={{ flexDirection: 'row-reverse', gap: 10 }}>
+                <Text style={{ color: colors.textSecondary }}>السعر: {offer.price} ج.م</Text>
+                {offer.timeToReach ? <Text style={{ color: colors.textSecondary }}>الوصول خلال {offer.timeToReach}</Text> : null}
+              </View>
+              {offer.status === 'PENDING' ? (
+                <Pressable disabled={cancellingId === offer.id} onPress={() => cancel(offer.id)} style={{ minHeight: 44, alignItems: 'center', justifyContent: 'center', borderRadius: 12, backgroundColor: colors.errorMuted, opacity: cancellingId === offer.id ? 0.65 : 1 }}>
+                  {cancellingId === offer.id ? <ActivityIndicator color={colors.error} /> : <Text style={{ color: colors.error, fontWeight: '800' }}>إلغاء العرض</Text>}
+                </Pressable>
+              ) : null}
             </View>
-            <View style={{ flexDirection: 'row-reverse', gap: 10 }}>
-              <Text style={{ color: colors.textSecondary }}>السعر: {offer.price} ج.م</Text>
-              {offer.timeToReach ? <Text style={{ color: colors.textSecondary }}>الوصول خلال {offer.timeToReach}</Text> : null}
-            </View>
-            {offer.status === 'PENDING' ? (
-              <Pressable disabled={cancellingId === offer.id} onPress={() => cancel(offer.id)} style={{ minHeight: 44, alignItems: 'center', justifyContent: 'center', borderRadius: 12, backgroundColor: colors.errorMuted, opacity: cancellingId === offer.id ? 0.65 : 1 }}>
-                {cancellingId === offer.id ? <ActivityIndicator color={colors.error} /> : <Text style={{ color: colors.error, fontWeight: '800' }}>إلغاء العرض</Text>}
-              </Pressable>
-            ) : null}
-          </View>
-        );
-      })}
-    </ScrollView>
+          );
+        })}
+      </ScrollView>
+    </SafeAreaView>
   );
 }

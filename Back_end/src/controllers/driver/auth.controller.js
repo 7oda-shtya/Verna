@@ -161,6 +161,38 @@ export const me = catchAsync(async (req, res) => {
 	});
 });
 
+// New: drivers previously had no way to update their own personal info (name/email/avatar)
+// — only KYC/car data via updateKyc. Mirrors client's updateProfile but scoped to just
+// these fields (driver's schema shares the same User table, so the rest of the columns
+// exist but aren't something the driver UI exposes for editing).
+export const updateDriverProfile = catchAsync(async (req, res) => {
+	const userId = req.user.id;
+	const { name, email } = req.body;
+
+	if (email) {
+		const existingEmail = await prisma.user.findFirst({ where: { email, NOT: { id: userId } } });
+		if (existingEmail) {
+			throw new ApiError(400, 'البريد الإلكتروني ده مستخدم بالفعل', 'email');
+		}
+	}
+
+	const data = {};
+	if (name !== undefined && name.trim()) data.name = name.trim();
+	if (email !== undefined) data.email = email || null;
+	if (req.file) data.avatar = req.file.path;
+
+	const user = await prisma.user.update({
+		where: { id: userId },
+		data,
+		select: {
+			id: true, name: true, phone: true, email: true, role: true, avatar: true, accountStatus: true,
+			isOnline: true, isPhoneVerified: true,
+		},
+	});
+
+	res.status(200).json({ success: true, data: { user } });
+});
+
 export const toggleDriverStatus = catchAsync(async (req, res) => {
 	const current = await prisma.user.findUnique({ where: { id: req.user.id }, select: { id: true, role: true, isOnline: true } });
 	if (!current || current.role !== 'DRIVER') throw new ApiError(403, 'هذا الإجراء متاح للسائقين فقط');

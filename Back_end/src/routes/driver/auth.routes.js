@@ -1,8 +1,12 @@
 import { Router } from 'express';
-import { register, login, me, updateKyc, toggleDriverStatus } from '../../controllers/driver/auth.controller.js';
+import { register, login, me, updateKyc, updateDriverProfile, toggleDriverStatus } from '../../controllers/driver/auth.controller.js';
+// changePassword/deleteAccount are fully generic (operate on req.user.id, no role-specific
+// logic) so they're reused directly from the client controller rather than duplicated —
+// the driver app previously had no routes for these at all.
+import { changePassword, deleteAccount } from '../../controllers/client/auth.controller.js';
 import { authenticate } from '../../middlewares/auth.middleware.js';
 import { requireRole } from '../../middlewares/role.middleware.js';
-import { uploadDriverKyc } from '../../middlewares/upload.middleware.js';
+import { uploadDriverKyc, uploadAvatar } from '../../middlewares/upload.middleware.js';
 
 const router = Router();
 
@@ -19,5 +23,10 @@ router.post('/auth/login', login);
 router.get('/auth/me', authenticate, requireRole('DRIVER'), me);
 router.patch('/auth/status', authenticate, requireRole('DRIVER'), toggleDriverStatus);
 router.put('/auth/kyc', authenticate, requireRole('DRIVER'), kycFields, updateKyc);
+// New: personal-info editing + change password + delete account, mirroring what the
+// client app already had. Drivers previously had no way to do any of this.
+router.put('/auth/profile', authenticate, requireRole('DRIVER'), uploadAvatar.single('avatar'), updateDriverProfile);
+router.patch('/auth/password', authenticate, requireRole('DRIVER'), changePassword);
+router.delete('/auth/account', authenticate, requireRole('DRIVER'), deleteAccount);
 
 export default router;

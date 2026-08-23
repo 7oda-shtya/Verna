@@ -1,5 +1,11 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { RefreshControl, ScrollView, Text, Pressable, View } from 'react-native';
+// Fixed: this screen never wrapped its content in a SafeAreaView at all, so it started
+// drawing right under the status bar/notch instead of below it — that's what caused the
+// broken/near-blank look. Every other screen in the app imports SafeAreaView from
+// 'react-native-safe-area-context' (not the plain 'react-native' one, which is iOS-only and
+// a no-op on Android), so this now matches that same pattern for consistency.
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect, useIsFocused, useNavigation } from '@react-navigation/native';
 import { useDispatch, useSelector } from 'react-redux';
 import { Ionicons } from '@expo/vector-icons';
@@ -68,7 +74,8 @@ export default function DriverHome() {
     } finally { setUpdatingStatus(false); }
   };
 
-  return <ScrollView style={{ flex: 1, backgroundColor: theme.colors.background }} contentContainerStyle={{ padding: 18, gap: 14 }} refreshControl={<RefreshControl refreshing={loading} onRefresh={refresh} tintColor={theme.colors.primary} />}>
+  return <SafeAreaView style={{ flex: 1, backgroundColor: theme.colors.background }} edges={['top']}>
+  <ScrollView style={{ flex: 1, backgroundColor: theme.colors.background }} contentContainerStyle={{ padding: 18, gap: 14 }} refreshControl={<RefreshControl refreshing={loading} onRefresh={refresh} tintColor={theme.colors.primary} />}>
     {isPendingReview ? (
       <Pressable onPress={() => navigation.navigate('KycUpload')} style={{ flexDirection: 'row-reverse', alignItems: 'center', gap: 10, padding: 14, borderRadius: 14, backgroundColor: theme.colors.warningMuted, borderColor: theme.colors.warning, borderWidth: theme.borderWidths.subtle }}>
         <Ionicons name='time-outline' size={22} color={theme.colors.warning} />
@@ -95,5 +102,6 @@ export default function DriverHome() {
         {trip.customerNote ? <Text style={{ color: theme.colors.textSecondary, textAlign: 'right' }}>{trip.customerNote}</Text> : null}
       </Pressable>
     ))}
-  </ScrollView>;
+  </ScrollView>
+  </SafeAreaView>;
 }

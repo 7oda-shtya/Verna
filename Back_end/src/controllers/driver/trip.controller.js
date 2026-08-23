@@ -229,17 +229,22 @@ const startOfWeek = date => {
 	result.setDate(result.getDate() - ((result.getDay() + 6) % 7));
 	return result;
 };
+const startOfMonth = date => new Date(date.getFullYear(), date.getMonth(), 1);
 
 export const getDriverEarnings = catchAsync(async (req, res) => {
 	const now = new Date();
-	const [driver, dailyTrips, weeklyTrips] = await Promise.all([
+	// Added monthly alongside daily/weekly — the app's earnings card used to show a
+	// "digital" breakdown that wasn't meaningful to drivers; it's being replaced with a
+	// "this month" total instead, which needs this new query.
+	const [driver, dailyTrips, weeklyTrips, monthlyTrips] = await Promise.all([
 		prisma.user.findUnique({ where: { id: driverId(req) }, select: { wallet: true } }),
 		prisma.trip.findMany({ where: { driverId: driverId(req), status: 'COMPLETED', completedAt: { gte: startOfDay(now) } }, select: { price: true, paymentMethod: true } }),
 		prisma.trip.findMany({ where: { driverId: driverId(req), status: 'COMPLETED', completedAt: { gte: startOfWeek(now) } }, select: { price: true, paymentMethod: true } }),
+		prisma.trip.findMany({ where: { driverId: driverId(req), status: 'COMPLETED', completedAt: { gte: startOfMonth(now) } }, select: { price: true, paymentMethod: true } }),
 	]);
 	const summarize = trips => trips.reduce((total, trip) => ({
 		cash: total.cash + (trip.paymentMethod === 'CASH' ? trip.price : 0),
 		digital: total.digital + (trip.paymentMethod !== 'CASH' ? trip.price : 0),
 	}), { cash: 0, digital: 0 });
-	res.status(200).json({ success: true, data: { daily: summarize(dailyTrips), weekly: summarize(weeklyTrips), digitalWalletBalance: driver?.wallet || 0 } });
+	res.status(200).json({ success: true, data: { daily: summarize(dailyTrips), weekly: summarize(weeklyTrips), monthly: summarize(monthlyTrips), digitalWalletBalance: driver?.wallet || 0 } });
 });

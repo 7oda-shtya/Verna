@@ -36,8 +36,15 @@ export const getMeRequest = () => {
 	return client.get(`${base}/me`)
 }
 
+// Fixed: these three (updateProfileRequest, changePasswordRequest, deleteAccountRequest)
+// were hardcoded to '/client/auth/...' regardless of which app was running, even though
+// this file already computes `base` for exactly this purpose (and uses it everywhere
+// else above). Under the driver app these were silently hitting the CLIENT's endpoints
+// instead of erroring, since the routes are valid — just for the wrong role. Now they
+// use `base` like the rest of the file, so calling them from the driver app correctly
+// hits /driver/auth/... once those routes exist server-side.
 export const updateProfileRequest = formData => {
-	return client.put('/client/auth/profile', formData, {
+	return client.put(`${base}/profile`, formData, {
 		headers: { 'Content-Type': 'multipart/form-data' },
 	})
 }
@@ -55,9 +62,9 @@ export const resetPasswordRequest = (phone, code, newPassword) => {
 }
 
 export const changePasswordRequest = (currentPassword, newPassword) => {
-	return client.patch('/client/auth/password', { currentPassword, newPassword })
+	return client.patch(`${base}/password`, { currentPassword, newPassword })
 }
 
 export const deleteAccountRequest = password => {
-	return client.delete('/client/auth/account', { data: { password } })
+	return client.delete(`${base}/account`, { data: { password } })
 }
