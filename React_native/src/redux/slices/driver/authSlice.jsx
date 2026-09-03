@@ -3,7 +3,10 @@ import * as SecureStore from 'expo-secure-store';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { getMeRequest, loginRequest, registerRequest, updateProfileRequest } from '../../../api/auth.api';
 import { updateKycRequest } from '../../../api/driver.api';
-import { isDriverKycComplete } from '../../shared/utils/driverKyc';
+// Fixed: this was missing one `../` — from src/redux/slices/driver/, reaching
+// src/shared/utils/driverKyc.js needs three levels up (driver -> slices -> redux -> src),
+// not two. The two-dot version resolved to a nonexistent src/redux/shared/... path.
+import { isDriverKycComplete } from '../../../shared/utils/driverKyc';
 
 const fallbackError = 'حدث خطأ، حاول مرة أخرى';
 

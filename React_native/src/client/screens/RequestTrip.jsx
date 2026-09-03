@@ -370,6 +370,14 @@ const RequestTrip = () => {
 				onSelectWaypoint={handleSelectWaypoint}
 			/>
 
+			<Pressable
+				onPress={() => navigation.navigate('SuggestPlace')}
+				className='absolute self-center px-4 py-2 rounded-full'
+				style={{ bottom: bottomBarOffset + 112, backgroundColor: colors.overlay, borderColor: colors.border, borderWidth: theme.borderWidths.subtle, ...elevation.floating }}
+			>
+				<Text style={{ ...theme.typography.caption, color: colors.primary, fontWeight: '700' }}>المكان مش موجود؟ اقترحه لنا</Text>
+			</Pressable>
+
 			{toast ? (
 				<View className='absolute top-28 self-center z-50 rounded-full px-5 py-3' style={{ backgroundColor: colors.surfaceElevated, ...elevation.floating }}>
 					<Text style={{ ...theme.typography.body, fontWeight: '600', color: colors.textPrimary }}>{toast}</Text>

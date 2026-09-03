@@ -16,6 +16,7 @@ const TABS = [
   { name: 'Home', icon: 'home-outline', activeIcon: 'home', label: 'الرئيسية' },
   { name: 'History', icon: 'time-outline', activeIcon: 'time', label: 'رحلاتي' },
   { name: 'Favorites', icon: 'heart-outline', activeIcon: 'heart', label: 'المفضلة' },
+  { name: 'Notifications', icon: 'notifications-outline', activeIcon: 'notifications', label: 'الإخطارات' },
   { name: 'Profile', icon: 'person-outline', activeIcon: 'person', label: 'حسابي' },
 ];
 

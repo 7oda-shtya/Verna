@@ -3,7 +3,7 @@ import { ActivityIndicator, FlatList, Pressable, Text, TextInput, View } from 'r
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useDispatch, useSelector } from 'react-redux';
-import { getWalletRequests, submitRechargeRequest } from '../../api/wallet.api';
+import { getWalletRequests, submitRechargeRequest, submitWithdrawalRequest } from '../../api/wallet.api';
 import { useTheme } from '../../theme/useTheme';
 import { addRechargeRequest, setRechargeRequests } from '../../redux/slices/client/authSlice';
 
@@ -18,6 +18,11 @@ export default function WalletRequests({ navigation }) {
   const requestsLoaded = useSelector(state => state.auth.rechargeRequestsLoaded);
   const [amount, setAmount] = useState('');
   const [proof, setProof] = useState('');
+  const [withdrawalAmount, setWithdrawalAmount] = useState('');
+  const [withdrawalMethod, setWithdrawalMethod] = useState('VODAFONE_CASH');
+  const [destinationDetails, setDestinationDetails] = useState('');
+  const [withdrawals, setWithdrawals] = useState([]);
+  const [withdrawalsLoaded, setWithdrawalsLoaded] = useState(false);
   const [initialLoading, setInitialLoading] = useState(!requestsLoaded);
   const [refreshing, setRefreshing] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -29,6 +34,8 @@ export default function WalletRequests({ navigation }) {
     try {
       const { data: response } = await getWalletRequests();
       dispatch(setRechargeRequests(response.data.recharges));
+      setWithdrawals(response.data.withdrawals || []);
+      setWithdrawalsLoaded(true);
     } catch (requestError) {
       setError(requestError.response?.data?.message || 'تعذر تحميل طلبات المحفظة');
     } finally {
@@ -38,10 +45,10 @@ export default function WalletRequests({ navigation }) {
   }, [dispatch]);
 
   useEffect(() => {
-    if (requestsLoaded) return undefined;
+    if (requestsLoaded && withdrawalsLoaded) return undefined;
     const timer = setTimeout(loadRequests, 0);
     return () => clearTimeout(timer);
-  }, [loadRequests, requestsLoaded]);
+  }, [loadRequests, requestsLoaded, withdrawalsLoaded]);
 
   const refreshRequests = useCallback(() => {
     setRefreshing(true);
@@ -49,8 +56,11 @@ export default function WalletRequests({ navigation }) {
   }, [loadRequests]);
 
   const sortedRequests = useMemo(
-    () => [...requests].sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt)),
-    [requests],
+    () => [
+      ...requests.map(request => ({ ...request, requestType: 'recharge' })),
+      ...withdrawals.map(request => ({ ...request, requestType: 'withdrawal' })),
+    ].sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt)),
+    [requests, withdrawals],
   );
 
   const submit = async () => {
@@ -69,6 +79,36 @@ export default function WalletRequests({ navigation }) {
       setMessage('تم إرسال طلب الشحن');
     } catch (submitError) {
       setError(submitError.response?.data?.message || 'تعذر إرسال الطلب');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const withdrawalLabels = {
+    VODAFONE_CASH: 'فودافون كاش', ETISALAT_CASH: 'اتصالات كاش', INSTAPAY: 'إنستاباي', BANK_ACCOUNT: 'حساب بنكي',
+  };
+  const destinationPlaceholders = {
+    VODAFONE_CASH: 'رقم فودافون كاش', ETISALAT_CASH: 'رقم اتصالات كاش', INSTAPAY: 'رقم إنستاباي', BANK_ACCOUNT: 'رقم الحساب البنكي (IBAN)',
+  };
+
+  const submitWithdrawal = async () => {
+    const numericAmount = Number(withdrawalAmount);
+    const mobileMethod = ['VODAFONE_CASH', 'ETISALAT_CASH', 'INSTAPAY'].includes(withdrawalMethod);
+    if (!Number.isInteger(numericAmount) || numericAmount <= 0) return setError('اكتب مبلغ سحب صحيحًا أكبر من صفر');
+    if (!destinationDetails.trim()) return setError('بيانات التحويل مطلوبة');
+    if (mobileMethod && !/^01\d{9}$/.test(destinationDetails.trim())) return setError('اكتب رقم موبايل مصري صحيح من 11 رقمًا');
+    setSubmitting(true);
+    setError('');
+    setMessage('');
+    try {
+      const response = await submitWithdrawalRequest(numericAmount, withdrawalMethod, destinationDetails.trim());
+      const request = response.data.data;
+      setWithdrawals(current => [request, ...current]);
+      setWithdrawalAmount('');
+      setDestinationDetails('');
+      setMessage(`تم إرسال طلب السحب. الرسوم ${request.feeAmount} جنيه، وسيصلك ${request.netAmount} جنيه`);
+    } catch (submitError) {
+      setError(submitError.response?.data?.message || 'تعذر إرسال طلب السحب');
     } finally {
       setSubmitting(false);
     }
@@ -99,7 +139,17 @@ export default function WalletRequests({ navigation }) {
             <Pressable disabled={submitting} onPress={submit} style={{ ...theme.components.primaryButton, padding: 14, opacity: submitting ? 0.65 : 1 }}>
               {submitting ? <ActivityIndicator color={colors.onPrimary} /> : <Text style={{ ...theme.components.primaryButtonText, textAlign: 'center' }}>إرسال طلب الشحن</Text>}
             </Pressable>
-            <Text style={{ color: colors.textPrimary, fontSize: 18, fontWeight: '800', marginTop: 8 }}>سجل طلبات الشحن</Text>
+            <Text style={{ color: colors.textPrimary, fontSize: 18, fontWeight: '800', marginTop: 8 }}>طلب سحب</Text>
+            <TextInput value={withdrawalAmount} onChangeText={value => setWithdrawalAmount(value.replace(/\D/g, ''))} keyboardType='number-pad' placeholder='مبلغ السحب' placeholderTextColor={colors.placeholder} style={{ ...theme.components.input, color: colors.textPrimary, height: 54, textAlign: 'right' }} />
+            <Pressable onPress={() => setWithdrawalAmount(String(wallet || 0))} style={{ alignSelf: 'flex-end', paddingVertical: 5 }}><Text style={{ color: colors.primary, fontWeight: '700' }}>اسحب كل الرصيد</Text></Pressable>
+            <View style={{ flexDirection: 'row-reverse', flexWrap: 'wrap', gap: 8 }}>
+              {Object.entries(withdrawalLabels).map(([method, label]) => <Pressable key={method} onPress={() => setWithdrawalMethod(method)} style={{ paddingHorizontal: 10, paddingVertical: 8, borderRadius: 12, backgroundColor: withdrawalMethod === method ? colors.primaryMuted : colors.surfaceElevated, borderColor: withdrawalMethod === method ? colors.primary : colors.border, borderWidth: 1 }}><Text style={{ color: withdrawalMethod === method ? colors.primary : colors.textSecondary, fontSize: 12 }}>{label}</Text></Pressable>)}
+            </View>
+            <TextInput value={destinationDetails} onChangeText={setDestinationDetails} keyboardType={withdrawalMethod === 'BANK_ACCOUNT' ? 'default' : 'phone-pad'} placeholder={destinationPlaceholders[withdrawalMethod]} placeholderTextColor={colors.placeholder} style={{ ...theme.components.input, color: colors.textPrimary, minHeight: 54, textAlign: 'right' }} />
+            <Pressable disabled={submitting} onPress={submitWithdrawal} style={{ ...theme.components.primaryButton, padding: 14, opacity: submitting ? 0.65 : 1 }}>
+              {submitting ? <ActivityIndicator color={colors.onPrimary} /> : <Text style={{ ...theme.components.primaryButtonText, textAlign: 'center' }}>إرسال طلب السحب</Text>}
+            </Pressable>
+            <Text style={{ color: colors.textPrimary, fontSize: 18, fontWeight: '800', marginTop: 8 }}>سجل طلبات المحفظة</Text>
           </View>
         )}
         ListEmptyComponent={
@@ -112,8 +162,8 @@ export default function WalletRequests({ navigation }) {
           return (
             <View style={{ ...theme.components.card, padding: 14, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
               <View>
-                <Text style={{ color: colors.textPrimary, fontWeight: '700' }}>طلب شحن — {item.amount} جنيه</Text>
-                <Text style={{ color: colors.textSecondary, marginTop: 4 }}>{item.proof}</Text>
+                <Text style={{ color: colors.textPrimary, fontWeight: '700' }}>{item.requestType === 'withdrawal' ? 'طلب سحب' : 'طلب شحن'} — {item.amount} جنيه</Text>
+                <Text style={{ color: colors.textSecondary, marginTop: 4 }}>{item.requestType === 'withdrawal' ? `صافي الاستلام: ${item.netAmount} جنيه` : item.proof}</Text>
               </View>
               <Text style={{ color: statusColor, fontWeight: '700' }}>{statusLabels[item.status] || item.status}</Text>
             </View>

@@ -143,9 +143,19 @@ export const cancelBookedTrip = catchAsync(async (req, res) => {
 	const cancelledAt = new Date();
 	const updatedTrip = await prisma.$transaction(async tx => {
 		await tx.offer.updateMany({ where: { tripId, driverId: currentDriverId }, data: { status: 'CANCELLED' } });
+		if (trip.appliedCouponId) {
+			await tx.coupon.update({ where: { id: trip.appliedCouponId }, data: { usedAt: null, tripId: null } });
+		}
 		return tx.trip.update({
 			where: { id: tripId },
-			data: { status: 'PENDING', driverId: null, price: 0, driverCancelledAt: cancelledAt, cancelledByDriverId: currentDriverId },
+			data: {
+				status: 'PENDING',
+				driverId: null,
+				price: 0,
+				driverCancelledAt: cancelledAt,
+				cancelledByDriverId: currentDriverId,
+				...(trip.appliedCouponId ? { appliedCouponId: null, originalPrice: null } : {}),
+			},
 		});
 	});
 	await recalculateUserReputation(currentDriverId, cancelledAt);
@@ -165,11 +175,23 @@ export const endTrip = catchAsync(async (req, res) => {
 
 	const completedAt = new Date();
 	const forceCash = req.body?.resolution === 'CASH';
+	const subsidyAmount = trip.appliedCouponId && trip.originalPrice != null
+		? Math.max(trip.originalPrice - trip.price, 0)
+		: 0;
 
 	if (trip.paymentMethod === 'WALLET' && forceCash) {
 		// Driver's explicit override after an INSUFFICIENT_WALLET_BALANCE response: collect cash
 		// physically instead, no wallet transfer, trip still completes.
-		await prisma.trip.update({ where: { id: tripId }, data: { status: 'COMPLETED', completedAt, paymentMethod: 'CASH' } });
+		await prisma.$transaction(async tx => {
+			const updated = await tx.trip.updateMany({
+				where: { id: tripId, status: { in: ['BOOKED', 'STARTED'] } },
+				data: { status: 'COMPLETED', completedAt, paymentMethod: 'CASH' },
+			});
+			if (updated.count !== 1) throw new ApiError(409, 'الرحلة دي خلصت أو اتغيرت حالتها بالفعل');
+			if (subsidyAmount > 0) {
+				await tx.user.update({ where: { id: trip.driverId }, data: { wallet: { increment: subsidyAmount } } });
+			}
+		});
 	} else if (trip.paymentMethod === 'WALLET') {
 		// Deduct from the client and credit the driver atomically with the COMPLETED transition,
 		// so a payment failure can never leave a trip half-completed or money in limbo.
@@ -182,13 +204,26 @@ export const endTrip = catchAsync(async (req, res) => {
 				shortfall: trip.price - walletBalance,
 			});
 		}
-		await prisma.$transaction([
-			prisma.user.update({ where: { id: trip.clientId }, data: { wallet: { decrement: trip.price } } }),
-			prisma.user.update({ where: { id: trip.driverId }, data: { wallet: { increment: trip.price } } }),
-			prisma.trip.update({ where: { id: tripId }, data: { status: 'COMPLETED', completedAt } }),
-		]);
+		await prisma.$transaction(async tx => {
+			const updated = await tx.trip.updateMany({
+				where: { id: tripId, status: { in: ['BOOKED', 'STARTED'] } },
+				data: { status: 'COMPLETED', completedAt },
+			});
+			if (updated.count !== 1) throw new ApiError(409, 'الرحلة دي خلصت أو اتغيرت حالتها بالفعل');
+			await tx.user.update({ where: { id: trip.clientId }, data: { wallet: { decrement: trip.price } } });
+			await tx.user.update({ where: { id: trip.driverId }, data: { wallet: { increment: trip.price + subsidyAmount } } });
+		});
 	} else {
-		await prisma.trip.update({ where: { id: tripId }, data: { status: 'COMPLETED', completedAt } });
+		await prisma.$transaction(async tx => {
+			const updated = await tx.trip.updateMany({
+				where: { id: tripId, status: { in: ['BOOKED', 'STARTED'] } },
+				data: { status: 'COMPLETED', completedAt },
+			});
+			if (updated.count !== 1) throw new ApiError(409, 'الرحلة دي خلصت أو اتغيرت حالتها بالفعل');
+			if (subsidyAmount > 0) {
+				await tx.user.update({ where: { id: trip.driverId }, data: { wallet: { increment: subsidyAmount } } });
+			}
+		});
 	}
 
 	await recalculateUserReputation(trip.clientId, completedAt);

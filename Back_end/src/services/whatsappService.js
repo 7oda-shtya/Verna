@@ -36,8 +36,6 @@ export const initializeWhatsApp = async () => {
       syncFullHistory: false,
       markOnlineOnConnect: false,
       browser: Browsers.windows('Verna'),
-      markOnlineOnConnect: false,
-      syncFullHistory: false,
     });
 
     sock = socket;

@@ -1,8 +1,7 @@
 import React, { useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, Text, View } from 'react-native';
-// Fixed: no SafeAreaView at all before, so the "عروضي" title started drawing right under
-// the status bar/notch — matches the rest of the app's import source.
-import { SafeAreaView } from 'react-native-safe-area-context';
+// Header now provides the top safe-area inset itself, so the root is a plain View.
+import DriverHeader from '../components/DriverHeader';
 import { useDispatch, useSelector } from 'react-redux';
 import { useTheme } from '../../theme/useTheme';
 import { cancelOffer } from '../../redux/slices/driver/tripSlice';
@@ -32,8 +31,9 @@ export default function MyOffers() {
   };
 
   return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: theme.colors.background }} edges={['top']}>
-      <ScrollView style={{ flex: 1, backgroundColor: theme.colors.background }} contentContainerStyle={{ padding: 18, gap: 14 }}>
+    <View style={{ flex: 1, backgroundColor: theme.colors.background }}>
+      <DriverHeader />
+      <ScrollView style={{ flex: 1, backgroundColor: theme.colors.background }} contentContainerStyle={{ paddingHorizontal: 18, paddingBottom: 110, gap: 14 }}>
         <Text style={{ ...theme.typography.display, color: colors.textPrimary }}>عروضي</Text>
 
         {!offers.length ? (
@@ -64,6 +64,6 @@ export default function MyOffers() {
           );
         })}
       </ScrollView>
-    </SafeAreaView>
+    </View>
   );
 }

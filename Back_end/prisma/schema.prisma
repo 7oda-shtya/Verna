@@ -17,6 +17,8 @@ enum CouponType {
   REFERRAL
   PERMANENT
   CONTRIBUTOR
+  FREE_RIDE
+  FIXED_AMOUNT
 }
 
 enum TripStatus {
@@ -67,6 +69,13 @@ enum RequestStatus {
   PENDING
   APPROVED
   REJECTED
+}
+
+enum WithdrawalMethod {
+  VODAFONE_CASH
+  ETISALAT_CASH
+  INSTAPAY
+  BANK_ACCOUNT
 }
 
 model User {
@@ -155,15 +164,19 @@ model OtpCode {
 }
 
 model Coupon {
-  id          String     @id @default(uuid())
-  code        String     @unique
-  type        CouponType
-  value       Int
-  description String?
-  validUntil  DateTime?
-  createdAt   DateTime   @default(now())
-  userId      String?
-  user        User?      @relation(fields: [userId], references: [id])
+  id             String     @id @default(uuid())
+  code           String     @unique
+  type           CouponType
+  value          Int
+  description    String?
+  validUntil     DateTime?
+  createdAt      DateTime   @default(now())
+  userId         String?
+  user           User?      @relation(fields: [userId], references: [id])
+  usedAt         DateTime?
+  tripId         String?    @unique
+  trip           Trip?      @relation("CouponRedeemedTrip", fields: [tripId], references: [id])
+  appliedToTrips Trip[]     @relation("TripAppliedCoupon")
 }
 
 model Car {
@@ -195,6 +208,10 @@ model Trip {
 
   status              TripStatus @default(PENDING)
   price               Int        @default(0)
+  originalPrice       Int?
+  appliedCouponId     String?
+  appliedCoupon       Coupon?    @relation("TripAppliedCoupon", fields: [appliedCouponId], references: [id])
+  redeemedCoupon      Coupon?    @relation("CouponRedeemedTrip")
   paymentMethod       String     @default("CASH")
   ridersCount         Int        @default(1)
   customerNote        String?
@@ -258,17 +275,31 @@ model RechargeRequest {
 }
 
 model WithdrawalRequest {
-  id         String        @id @default(uuid())
-  userId     String
-  user       User          @relation(fields: [userId], references: [id], onDelete: Cascade)
-  amount     Int
-  status     RequestStatus @default(PENDING)
-  proof      String
-  createdAt  DateTime      @default(now())
-  reviewedAt DateTime?
+  id                 String           @id @default(uuid())
+  userId             String
+  user               User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  amount             Int
+  status             RequestStatus    @default(PENDING)
+  method             WithdrawalMethod
+  destinationDetails String
+  feeAmount          Int
+  netAmount          Int
+  createdAt          DateTime         @default(now())
+  reviewedAt         DateTime?
 
   @@index([userId, status])
   @@index([status, createdAt])
+}
+
+model WithdrawalFeeConfig {
+  method     WithdrawalMethod @id
+  feePercent Float            @default(0)
+  feeFixed   Int              @default(0)
+}
+
+model AppSettings {
+  id                    String  @id @default("singleton")
+  walletRechargeEnabled Boolean @default(true)
 }
 
 model SavedTrip {

@@ -11,6 +11,7 @@ import { on } from '../services/socket.service'
 import useTrackParty from '../hooks/useTrackParty'
 import useLiveLocation from '../hooks/useLiveLocation'
 import TripRouteMap from '../components/map/TripRouteMap'
+import { getAvailableCouponsRequest } from '../../api/coupons.api'
 
 const Offers = () => {
 	const navigation = useNavigation()
@@ -28,6 +29,8 @@ const Offers = () => {
 	const [error, setError] = useState('')
 	const [acceptingId, setAcceptingId] = useState(null)
 	const [walletIssue, setWalletIssue] = useState(null)
+	const [coupons, setCoupons] = useState([])
+	const [selectedCouponId, setSelectedCouponId] = useState(null)
 	const trackingActive = Boolean(isFocused && tripId && offers.length)
 	const { partyLocations } = useTrackParty(tripId, trackingActive)
 	const { location } = useLiveLocation(tripId, trackingActive, false)
@@ -38,8 +41,11 @@ const Offers = () => {
 	const loadOffers = useCallback(() => {
 		setLoading(true)
 		setError('')
-		client.get(`/client/trips/${tripId}/offers`)
-			.then(response => setOffers(response.data?.data || []))
+		Promise.all([client.get(`/client/trips/${tripId}/offers`), getAvailableCouponsRequest()])
+			.then(([offersResponse, couponsResponse]) => {
+				setOffers(offersResponse.data?.data || [])
+				setCoupons(couponsResponse.data?.data || [])
+			})
 			.catch(() => setError('تعذر تحميل العروض حاليًا'))
 			.finally(() => setLoading(false))
 	}, [tripId])
@@ -61,7 +67,11 @@ const Offers = () => {
 		try {
 			setAcceptingId(offerId)
 			setError('')
-			const response = await client.patch(`/client/offers/${offerId}/accept`, paymentResolution ? { paymentResolution } : {})
+			const payload = {
+				...(paymentResolution ? { paymentResolution } : {}),
+				...(selectedCouponId ? { couponId: selectedCouponId } : {}),
+			}
+			const response = await client.patch(`/client/offers/${offerId}/accept`, payload)
 			dispatch(hydrateCurrentTrip(response.data.data))
 			setWalletIssue(null)
 			navigation.replace('TripTracking', { trip: response.data.data })
@@ -128,6 +138,18 @@ const Offers = () => {
 							{offer.timeToReach ? <Text style={{ color: colors.textSecondary, textAlign: 'right' }}>الوصول خلال {offer.timeToReach}</Text> : null}
 							{offer.note ? <Text style={{ color: colors.textSecondary, textAlign: 'right' }}>{offer.note}</Text> : null}
 							{partyLocations[offer.driver?.id] ? <Text style={{ color: colors.success, textAlign: 'right' }}>Live location is being shared</Text> : null}
+							{coupons.length ? (
+								<View style={{ gap: 7, paddingTop: 4 }}>
+									<Text style={{ color: colors.textSecondary, textAlign: 'right', fontSize: 12 }}>كوبون خاص (اختياري)</Text>
+									<View style={{ flexDirection: 'row-reverse', flexWrap: 'wrap', gap: 7 }}>
+										{coupons.map(coupon => {
+											const active = selectedCouponId === coupon.id
+											const label = coupon.type === 'FREE_RIDE' ? 'رحلة مجانية' : `خصم ${coupon.value} ج.م`
+											return <Pressable key={coupon.id} onPress={() => setSelectedCouponId(active ? null : coupon.id)} style={{ paddingHorizontal: 10, paddingVertical: 7, borderRadius: 12, backgroundColor: active ? colors.primaryMuted : colors.surfaceElevated, borderColor: active ? colors.primary : colors.border, borderWidth: 1 }}><Text style={{ color: active ? colors.primary : colors.textSecondary, fontSize: 12, fontWeight: '700' }}>{label}</Text></Pressable>
+										})}
+									</View>
+								</View>
+							) : null}
 
 							{walletIssue?.offerId === offer.id ? (
 								<View style={{ gap: 8, padding: 12, borderRadius: 14, backgroundColor: colors.errorMuted, borderColor: colors.error, borderWidth: 1 }}>

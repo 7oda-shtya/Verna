@@ -1,0 +1,20 @@
+ALTER TYPE "CouponType" ADD VALUE IF NOT EXISTS 'FREE_RIDE';
+ALTER TYPE "CouponType" ADD VALUE IF NOT EXISTS 'FIXED_AMOUNT';
+
+ALTER TABLE "Coupon"
+  ADD COLUMN "usedAt" TIMESTAMP(3),
+  ADD COLUMN "tripId" TEXT;
+
+ALTER TABLE "Trip"
+  ADD COLUMN "originalPrice" INTEGER,
+  ADD COLUMN "appliedCouponId" TEXT;
+
+CREATE UNIQUE INDEX "Coupon_tripId_key" ON "Coupon"("tripId");
+
+ALTER TABLE "Coupon"
+  ADD CONSTRAINT "Coupon_tripId_fkey"
+  FOREIGN KEY ("tripId") REFERENCES "Trip"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+
+ALTER TABLE "Trip"
+  ADD CONSTRAINT "Trip_appliedCouponId_fkey"
+  FOREIGN KEY ("appliedCouponId") REFERENCES "Coupon"("id") ON DELETE SET NULL ON UPDATE CASCADE;

@@ -3,6 +3,9 @@ import { prisma } from '../../db.js';
 import { catchAsync } from '../../utils/catchAsync.js';
 import ApiError from '../../utils/ApiError.js';
 import { sendNotification } from '../../services/notification.service.js';
+import { approveRechargeRequest } from '../../services/wallet.service.js';
+
+const withdrawalMethods = ['VODAFONE_CASH', 'ETISALAT_CASH', 'INSTAPAY', 'BANK_ACCOUNT'];
 
 const modelFor = type => {
   if (type === 'recharge') return prisma.rechargeRequest;
@@ -32,7 +35,7 @@ export const reviewWalletRequest = catchAsync(async (req, res) => {
 
     if (status === 'APPROVED') {
       if (type === 'recharge') {
-        await tx.user.update({ where: { id: request.userId }, data: { wallet: { increment: request.amount } } });
+        return approveRechargeRequest(tx, request.id);
       } else {
         const result = await tx.user.updateMany({
           where: { id: request.userId, wallet: { gte: request.amount } },
@@ -52,4 +55,25 @@ export const reviewWalletRequest = catchAsync(async (req, res) => {
     data: { requestId: updated.id, requestType: type, status },
   });
   res.status(200).json({ success: true, data: updated });
+});
+
+export const getWithdrawalFeeConfig = catchAsync(async (req, res) => {
+  const configs = await prisma.withdrawalFeeConfig.findMany({ orderBy: { method: 'asc' } });
+  res.status(200).json({ success: true, data: configs });
+});
+
+export const updateWithdrawalFeeConfig = catchAsync(async (req, res) => {
+  const { method } = req.params;
+  const { feePercent, feeFixed } = req.body;
+  if (!withdrawalMethods.includes(method)) throw new ApiError(400, 'طريقة السحب غير صالحة');
+  if (feePercent !== undefined && (!Number.isFinite(feePercent) || feePercent < 0)) throw new ApiError(400, 'نسبة الرسوم غير صالحة');
+  if (feeFixed !== undefined && (!Number.isInteger(feeFixed) || feeFixed < 0)) throw new ApiError(400, 'الرسوم الثابتة غير صالحة');
+  if (feePercent === undefined && feeFixed === undefined) throw new ApiError(400, 'حدد رسومًا واحدة على الأقل للتعديل');
+
+  const config = await prisma.withdrawalFeeConfig.upsert({
+    where: { method },
+    update: { ...(feePercent !== undefined ? { feePercent } : {}), ...(feeFixed !== undefined ? { feeFixed } : {}) },
+    create: { method, feePercent: feePercent ?? 0, feeFixed: feeFixed ?? 0 },
+  });
+  res.status(200).json({ success: true, data: config });
 });

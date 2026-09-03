@@ -12,6 +12,7 @@ import Support from '../client/screens/Support'
 import ForgotPasswordScreen from '../shared/screens/ForgotPasswordScreen'
 import OtpVerificationScreen from '../shared/screens/OtpVerificationScreen'
 import NewPasswordScreen from '../shared/screens/NewPasswordScreen'
+import SuggestPlaceScreen from '../client/screens/SuggestPlaceScreen'
 
 const Stack = createNativeStackNavigator()
 
@@ -33,6 +34,7 @@ const ClientNavigator = () => {
 			<Stack.Screen name='AccountPasswordReset' component={ForgotPasswordScreen} initialParams={{ accountMode: true }} options={{ animation: 'slide_from_right' }} />
 			<Stack.Screen name='OtpVerification' component={OtpVerificationScreen} options={{ animation: 'slide_from_right' }} />
 			<Stack.Screen name='NewPassword' component={NewPasswordScreen} options={{ animation: 'slide_from_right' }} />
+			<Stack.Screen name='SuggestPlace' component={SuggestPlaceScreen} options={{ animation: 'slide_from_right' }} />
 		</Stack.Navigator>
 	)
 }

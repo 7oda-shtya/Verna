@@ -13,6 +13,7 @@ import messageRoutes from './shared/message.routes.js';
 import deviceRoutes from './shared/device.routes.js';
 import otpRoutes from './shared/otp.routes.js';
 import walletRoutes from './shared/wallet.routes.js';
+import webhookRoutes from './webhooks.routes.js';
 
 const router = Router();
 router.use('/driver', driverRoutes);
@@ -27,5 +28,6 @@ router.use(messageRoutes);
 router.use(deviceRoutes);
 router.use(otpRoutes);
 router.use(walletRoutes);
+router.use('/webhooks', webhookRoutes);
 
 export default router;

@@ -288,6 +288,26 @@ export default function TripTrackingScreen({ route, navigation }) {
           </View>
         </View>
 
+        {trip.ridersCount > 1 ? (
+          <View style={{ backgroundColor: colors.warningMuted, borderRadius: 14, padding: 11, flexDirection: 'row-reverse', alignItems: 'center', gap: 8 }}>
+            <Ionicons name='people-outline' size={16} color={colors.warning} />
+            <Text style={{ color: colors.warning, fontWeight: '700', textAlign: 'right', flex: 1 }}>رحلة مشتركة: {trip.ridersCount} ركاب</Text>
+          </View>
+        ) : null}
+
+        {!isDriver ? (
+          <View style={{ backgroundColor: trip.appliedCoupon ? colors.primaryMuted : colors.surfaceElevated, borderRadius: 14, padding: 11 }}>
+            <Text style={{ color: trip.appliedCoupon ? colors.success : colors.textSecondary, fontSize: 11, textAlign: 'right' }}>تكلفة الرحلة</Text>
+            <Text style={{ color: trip.appliedCoupon ? colors.success : colors.textPrimary, fontWeight: '800', textAlign: 'right', marginTop: 3 }}>
+              {trip.appliedCoupon?.type === 'FREE_RIDE'
+                ? 'رحلة مجانية — كوبون خاص'
+                : trip.appliedCoupon?.type === 'FIXED_AMOUNT'
+                  ? `${trip.price ?? 0} ج.م — بعد خصم كوبون`
+                  : `${trip.price ?? 0} ج.م`}
+            </Text>
+          </View>
+        ) : null}
+
         <View style={{ flexDirection: 'row-reverse', gap: 10 }}>
           {isDriver ? (
             <Pressable onPress={openExternalNavigation} style={{ flex: 1, minHeight: 48, flexDirection: 'row-reverse', alignItems: 'center', justifyContent: 'center', gap: 7, borderRadius: 15, backgroundColor: colors.primary }}>

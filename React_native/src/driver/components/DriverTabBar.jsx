@@ -17,6 +17,7 @@ import { useSelector } from 'react-redux'
 const TABS = [
   { name: 'Home', icon: 'home-outline', activeIcon: 'home', label: 'الرئيسية' },
   { name: 'MyOffers', icon: 'pricetags-outline', activeIcon: 'pricetags', label: 'عروضي' },
+  { name: 'Notifications', icon: 'notifications-outline', activeIcon: 'notifications', label: 'الإخطارات' },
   { name: 'Profile', icon: 'person-outline', activeIcon: 'person', label: 'حسابي' },
 ]
 

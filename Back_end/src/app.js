@@ -1,4 +1,5 @@
 import express from 'express';
+import cors from 'cors';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import routes from './routes/index.js';
@@ -8,6 +9,14 @@ import whatsappRoutes from './routes/whatsapp.routes.js';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const app = express();
 
+// CORS configuration matching Socket.IO configuration
+const corsOptions = {
+  origin: process.env.CLIENT_ORIGIN?.split(',').map(value => value.trim()) || '*',
+  methods: ['GET', 'POST', 'PATCH', 'DELETE', 'PUT', 'OPTIONS'],
+  credentials: true,
+};
+
+app.use(cors(corsOptions));
 app.use(express.json());
 app.use(
   '/fonts',

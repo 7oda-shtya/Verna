@@ -1,6 +1,7 @@
 import React, { useCallback, useState } from 'react';
 import { ActivityIndicator, Image, Pressable, RefreshControl, ScrollView, Text, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+// Header now provides the top safe-area inset itself, so the root is a plain View
+// (matches DriverHome.tsx/MyOffers.tsx — no more separate SafeAreaView here).
 import { useFocusEffect } from '@react-navigation/native';
 import { useDispatch, useSelector } from 'react-redux';
 import { Ionicons } from '@expo/vector-icons';
@@ -8,7 +9,7 @@ import { useTheme } from '../../theme/useTheme';
 import { getDriverEarningsRequest, getDriverHistoryRequest } from '../../api/driver.api';
 import { getStoredReputation } from '../../utils/reputation';
 import { ReputationDetailsModal, TemporaryBanBanner } from '../../client/components/ReputationStatus';
-import DriverSetting from '../components/DriverSetting';
+import DriverHeader from '../components/DriverHeader';
 
 const HISTORY_PREVIEW_COUNT = 3;
 
@@ -25,7 +26,6 @@ export default function DriverProfile({ navigation }: any) {
   const user = useSelector((state: any) => state.auth);
   const reputation = getStoredReputation(user);
 
-  const [settingsVisible, setSettingsVisible] = useState(false);
   const [reputationDetailsVisible, setReputationDetailsVisible] = useState(false);
   const [earnings, setEarnings] = useState<any>(null);
   const [history, setHistory] = useState<any[]>([]);
@@ -56,27 +56,16 @@ export default function DriverProfile({ navigation }: any) {
   };
 
   return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: colors.background }} edges={['top']}>
+    <View style={{ flex: 1, backgroundColor: colors.background }}>
+      <DriverHeader />
       <ScrollView
         style={{ flex: 1, backgroundColor: colors.background }}
         // Fixed: this used to be `padding: 18` with no extra bottom room, so the last card
         // (logout) sat right behind the floating tab bar and there was no way to scroll far
         // enough to see it fully. 110 clears the tab bar's height + a bit of breathing room.
-        contentContainerStyle={{ padding: 18, paddingBottom: 110, gap: 14 }}
+        contentContainerStyle={{ paddingHorizontal: 18, paddingBottom: 110, gap: 14 }}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={colors.primary} />}
       >
-        {/* Settings gear, mirrors the client app's Header.jsx pattern (top-right button that
-            opens a slide-in settings drawer) — this didn't exist anywhere in the driver app
-            before. */}
-        <View style={{ flexDirection: 'row-reverse', justifyContent: 'flex-end' }}>
-          <Pressable
-            onPress={() => setSettingsVisible(true)}
-            style={{ width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surfaceElevated }}
-          >
-            <Ionicons name='settings-outline' size={20} color={colors.textPrimary} />
-          </Pressable>
-        </View>
-
         <TemporaryBanBanner user={user} onShowDetails={() => setReputationDetailsVisible(true)} />
 
         <View style={{ alignItems: 'center', gap: 10, padding: 20, borderRadius: 18, backgroundColor: colors.surface, borderColor: colors.border, borderWidth: theme.borderWidths.subtle }}>
@@ -188,8 +177,7 @@ export default function DriverProfile({ navigation }: any) {
         </View>
 
         <ReputationDetailsModal visible={reputationDetailsVisible} onClose={() => setReputationDetailsVisible(false)} reputation={reputation} banReason={user.banReason} />
-        <DriverSetting isOpen={settingsVisible} onClose={() => setSettingsVisible(false)} />
       </ScrollView>
-    </SafeAreaView>
+    </View>
   );
 }

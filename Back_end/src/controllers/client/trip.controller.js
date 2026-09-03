@@ -167,7 +167,14 @@ export const cancelTrip = catchAsync(async (req, res) => {
 		});
 	} else if (trip.status === 'BOOKED') {
 		const cancelledAt = new Date();
-		await prisma.trip.update({ where: { id: tripId }, data: { status: 'CANCELLED', cancelledAt } });
+		if (trip.appliedCouponId) {
+			await prisma.$transaction([
+				prisma.coupon.update({ where: { id: trip.appliedCouponId }, data: { usedAt: null, tripId: null } }),
+				prisma.trip.update({ where: { id: tripId }, data: { status: 'CANCELLED', cancelledAt, appliedCouponId: null, originalPrice: null } }),
+			]);
+		} else {
+			await prisma.trip.update({ where: { id: tripId }, data: { status: 'CANCELLED', cancelledAt } });
+		}
 		const user = await applyClientCancellationConsequences(clientId, cancelledAt);
 		if (trip.driverId) {
 			await sendNotification({
@@ -190,6 +197,7 @@ export const getMyTrips = catchAsync(async (req, res) => {
 		where: { clientId },
 		orderBy: { createdAt: 'desc' },
 		include: {
+			appliedCoupon: { select: { type: true } },
 			driver: {
 				select: {
 					name: true,
@@ -223,6 +231,7 @@ export const acceptOffer = catchAsync(async (req, res) => {
   const clientId = req.user.id;
   const { offerId } = req.params;
   const paymentResolution = req.body?.paymentResolution; // 'CASH' | 'SPLIT', only relevant for WALLET trips
+  const couponId = req.body?.couponId;
 
   const offer = await prisma.offer.findUnique({
     where: { id: offerId },
@@ -237,41 +246,71 @@ export const acceptOffer = catchAsync(async (req, res) => {
     throw new ApiError(400, 'الرحلة دي اتقفلت أو اتقبل فيها عرض قبل كده');
   }
 
-  // Checked here (not just at endTrip) so the client picks a fallback before the trip is even
-  // booked, instead of a driver discovering the shortfall only once the ride is already over.
-  let finalPaymentMethod = offer.trip.paymentMethod;
-  if (offer.trip.paymentMethod === 'WALLET') {
-    if (paymentResolution === 'SPLIT') {
-      throw new ApiError(400, 'الدفع الجزئي (محفظة + نقدي) غير متاح حاليًا', 'SPLIT_NOT_AVAILABLE');
-    }
-    if (paymentResolution === 'CASH') {
-      finalPaymentMethod = 'CASH';
-    } else {
-      const client = await prisma.user.findUnique({ where: { id: clientId }, select: { wallet: true } });
-      const walletBalance = client?.wallet ?? 0;
-      if (walletBalance < offer.price) {
-        throw new ApiError(409, 'رصيدك في المحفظة غير كافٍ لتغطية سعر هذا العرض', 'INSUFFICIENT_WALLET_BALANCE', {
-          walletBalance,
-          price: offer.price,
-          shortfall: offer.price - walletBalance,
-        });
-      }
-    }
-  }
-
   const rejectedOffers = await prisma.offer.findMany({
     where: { tripId: offer.tripId, id: { not: offerId }, status: 'PENDING' },
     select: { id: true, driverId: true },
   });
   const updatedTrip = await prisma.$transaction(async (tx) => {
+    let finalPrice = offer.price;
+    let finalPaymentMethod = offer.trip.paymentMethod;
+
+    if (couponId) {
+      const coupon = await tx.coupon.findUnique({ where: { id: couponId } });
+      if (!coupon) throw new ApiError(404, 'الكوبون مش موجود');
+      if (coupon.userId !== clientId) throw new ApiError(403, 'الكوبون ده مش تابع ليك');
+      if (!['FREE_RIDE', 'FIXED_AMOUNT'].includes(coupon.type)) throw new ApiError(400, 'الكوبون ده غير صالح لهذه الرحلة');
+      if (coupon.usedAt) throw new ApiError(400, 'الكوبون ده اتستخدم قبل كده');
+      if (coupon.validUntil && coupon.validUntil <= new Date()) throw new ApiError(400, 'الكوبون منتهي');
+
+      finalPrice = coupon.type === 'FREE_RIDE'
+        ? 0
+        : Math.max(offer.price - coupon.value, 0);
+
+      const couponUpdate = await tx.coupon.updateMany({
+        where: { id: coupon.id, usedAt: null },
+        data: { usedAt: new Date(), tripId: offer.tripId },
+      });
+      if (couponUpdate.count !== 1) throw new ApiError(400, 'الكوبون ده اتستخدم قبل كده');
+    }
+
+    // Checked here (not just at endTrip) so the client picks a fallback before the trip is even
+    // booked, instead of a driver discovering the shortfall only once the ride is already over.
+    if (finalPrice === 0) {
+      finalPaymentMethod = 'CASH';
+    } else if (offer.trip.paymentMethod === 'WALLET') {
+      if (paymentResolution === 'SPLIT') {
+        throw new ApiError(400, 'الدفع الجزئي (محفظة + نقدي) غير متاح حاليًا', 'SPLIT_NOT_AVAILABLE');
+      }
+      if (paymentResolution === 'CASH') {
+        finalPaymentMethod = 'CASH';
+      } else {
+        const client = await tx.user.findUnique({ where: { id: clientId }, select: { wallet: true } });
+        const walletBalance = client?.wallet ?? 0;
+        if (walletBalance < finalPrice) {
+          throw new ApiError(409, 'رصيدك في المحفظة غير كافٍ لتغطية سعر هذا العرض', 'INSUFFICIENT_WALLET_BALANCE', {
+            walletBalance,
+            price: finalPrice,
+            shortfall: finalPrice - walletBalance,
+          });
+        }
+      }
+    }
+
     await tx.offer.updateMany({
       where: { tripId: offer.tripId, id: { not: offerId } },
       data: { status: 'REJECTED' },
     });
     return tx.trip.update({
       where: { id: offer.tripId },
-      data: { driverId: offer.driverId, price: offer.price, status: 'BOOKED', paymentMethod: finalPaymentMethod },
+      data: {
+        driverId: offer.driverId,
+        price: finalPrice,
+        status: 'BOOKED',
+        paymentMethod: finalPaymentMethod,
+        ...(couponId ? { originalPrice: offer.price, appliedCouponId: couponId } : {}),
+      },
       include: {
+        appliedCoupon: { select: { type: true } },
         driver: { select: { id: true, name: true, phone: true, avatar: true, avgRating: true, car: { select: { model: true, plateNumber: true, picture: true } } } },
       },
     });
