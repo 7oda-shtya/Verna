@@ -15,7 +15,13 @@ let ioInstance = null;
 // their last socket drops, and cancel it if they reconnect within the window instead of flapping
 // isOnline on brief network blips.
 const driverSocketsByUserId = new Map(); // userId -> Set<socketId>
+const driverRoomSocketsByUserId = new Map(); // userId -> Set<socketId>
 const pendingOfflineTimers = new Map(); // userId -> Timeout
+const autoOfflinedUserIds = new Set();
+
+export function clearAutoOffline(userId) {
+  autoOfflinedUserIds.delete(userId);
+}
 
 function cancelPendingOffline(userId) {
   const timer = pendingOfflineTimers.get(userId);
@@ -37,6 +43,15 @@ export function emitToOnlineDrivers(event, payload) {
 export function emitToUser(userId, event, payload) {
   if (!userId) return;
   ioInstance?.to(`user:${userId}`).emit(event, payload);
+}
+
+export function isUserConnected(userId) {
+  return Boolean(driverRoomSocketsByUserId.get(userId)?.size);
+}
+
+export function disconnectUserSockets(userId) {
+  if (!userId) return;
+  ioInstance?.in(`user:${userId}`).disconnectSockets(true);
 }
 
 async function getTripForParticipant(tripId, userId) {
@@ -80,9 +95,10 @@ export function initializeSocket(httpServer) {
       const decoded = jwt.verify(token, process.env.JWT_SECRET);
       const user = await prisma.user.findUnique({
         where: { id: decoded.userId },
-        select: { id: true, role: true },
+        select: { id: true, role: true, accountStatus: true },
       });
       if (!user) return next(new Error('User not found'));
+      if (user.accountStatus === 'BANNED') return next(new Error('Account is disabled'));
       socket.data.userId = user.id;
       socket.data.role = user.role;
       next();
@@ -102,9 +118,17 @@ export function initializeSocket(httpServer) {
       driverSocketsByUserId.get(userId).add(socket.id);
       // Fresh connect or a reconnect within the grace window — either way, don't flip offline.
       cancelPendingOffline(userId);
+      if (autoOfflinedUserIds.has(userId)) {
+        prisma.user.updateMany({ where: { id: userId }, data: { isOnline: true } })
+          .then(() => autoOfflinedUserIds.delete(userId))
+          .catch(error => console.error('Failed to restore driver online after reconnect:', error.message));
+      }
     }
 
     socket.on('disconnect', () => {
+      const roomSockets = driverRoomSocketsByUserId.get(socket.data.userId);
+      roomSockets?.delete(socket.id);
+      if (roomSockets && roomSockets.size === 0) driverRoomSocketsByUserId.delete(socket.data.userId);
       if (socket.data.role !== 'DRIVER') return;
       const userId = socket.data.userId;
       const sockets = driverSocketsByUserId.get(userId);
@@ -115,7 +139,11 @@ export function initializeSocket(httpServer) {
       const timer = setTimeout(async () => {
         pendingOfflineTimers.delete(userId);
         try {
-          await prisma.user.update({ where: { id: userId }, data: { isOnline: false } });
+          const updated = await prisma.user.updateMany({
+            where: { id: userId, isOnline: true },
+            data: { isOnline: false },
+          });
+          if (updated.count === 1) autoOfflinedUserIds.add(userId);
         } catch (error) {
           console.error('Failed to mark driver offline after disconnect grace period:', error.message);
         }
@@ -123,17 +151,35 @@ export function initializeSocket(httpServer) {
       pendingOfflineTimers.set(userId, timer);
     });
 
-    socket.on('drivers:subscribe', (_payload, acknowledge) => {
-      if (socket.data.role !== 'DRIVER') {
-        acknowledge?.({ success: false, message: 'Only drivers can subscribe to this room' });
-        return;
+    socket.on('drivers:subscribe', async (_payload, acknowledge) => {
+      try {
+        const user = await prisma.user.findUnique({
+          where: { id: socket.data.userId },
+          select: { role: true, accountStatus: true },
+        });
+        if (!user || user.role !== 'DRIVER' || user.accountStatus !== 'ACTIVE') {
+          acknowledge?.({ success: false, message: 'الاشتراك متاح للسائقين أصحاب الحسابات المفعّلة فقط' });
+          return;
+        }
+        await socket.join(DRIVERS_ONLINE_ROOM);
+        if (!driverRoomSocketsByUserId.has(socket.data.userId)) driverRoomSocketsByUserId.set(socket.data.userId, new Set());
+        driverRoomSocketsByUserId.get(socket.data.userId).add(socket.id);
+        acknowledge?.({ success: true });
+      } catch (error) {
+        acknowledge?.({ success: false, message: 'تعذر التحقق من حالة الحساب' });
       }
-      socket.join(DRIVERS_ONLINE_ROOM);
-      acknowledge?.({ success: true });
     });
 
-    socket.on('drivers:unsubscribe', () => {
-      socket.leave(DRIVERS_ONLINE_ROOM);
+    socket.on('drivers:unsubscribe', async () => {
+      try {
+        await socket.leave(DRIVERS_ONLINE_ROOM);
+      } catch (error) {
+        console.error('Failed to remove driver socket from online room:', error.message);
+        return;
+      }
+      const roomSockets = driverRoomSocketsByUserId.get(socket.data.userId);
+      roomSockets?.delete(socket.id);
+      if (roomSockets && roomSockets.size === 0) driverRoomSocketsByUserId.delete(socket.data.userId);
     });
 
     socket.on('trip:join', async (tripId, acknowledge) => {

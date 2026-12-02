@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Linking, Modal, Pressable, Text, TextInput, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useDispatch, useSelector } from 'react-redux';
@@ -8,10 +8,10 @@ import useTrackParty from '../../client/hooks/useTrackParty';
 import useLiveLocation from '../../client/hooks/useLiveLocation';
 import { useTheme } from '../../theme/useTheme';
 import client from '../../api/client';
-import { cancelTrip } from '../../redux/slices/client/tripSlice';
+import { cancelTrip, clearCurrentTrip } from '../../redux/slices/client/tripSlice';
 import { updateClientInfo } from '../../redux/slices/client/authSlice';
 import { cancelBookedTripRequest, endTripRequest, startTripRequest } from '../../api/driver.api';
-import { clearActiveTrip } from '../../redux/slices/driver/tripSlice';
+import { clearActiveTrip, setActiveTrip } from '../../redux/slices/driver/tripSlice';
 
 const STATUS_LABELS = {
   PENDING: 'جاري البحث عن سائق',
@@ -21,27 +21,36 @@ const STATUS_LABELS = {
   COMPLETED: 'وصلت إلى وجهتك',
   CANCELLED: 'تم إلغاء الرحلة',
 };
+const DRIVER_STATUS_LABELS = {
+  ...STATUS_LABELS,
+  BOOKED: 'توجه لنقطة الاستلام',
+  STARTED: 'الرحلة جارية',
+};
 
 const REPORT_REASONS = ['سلوك غير لائق', 'مشكلة في القيادة', 'مشكلة في السيارة', 'مشكلة أخرى'];
 
 export default function TripTrackingScreen({ route, navigation }) {
-  const { trip } = route.params;
+  const routeTrip = route.params?.trip;
   const dispatch = useDispatch();
   const isDriver = useSelector(state => state.auth.role) === 'DRIVER';
+  const currentClientTrip = useSelector(state => state.trip?.currentTrip);
+  const trip = !isDriver && currentClientTrip?.id === routeTrip?.id ? currentClientTrip : routeTrip;
+  const tripId = trip?.id;
   const insets = useSafeAreaInsets();
   const { theme } = useTheme();
   const { colors, shadows: elevation } = theme;
-  const { partyLocation, error: trackingError } = useTrackParty(trip.id);
+  const [localStatus, setLocalStatus] = useState(null);
+  const status = String(localStatus || trip.status || '').toUpperCase();
+  const { partyLocation, error: trackingError } = useTrackParty(tripId);
   const { location, error: locationError } = useLiveLocation(
-    trip.id,
-    ['BOOKED', 'STARTED'].includes(String(trip.status).toUpperCase()),
+    tripId,
+    ['BOOKED', 'STARTED'].includes(status),
     isDriver,
   );
   const [cancelModalVisible, setCancelModalVisible] = useState(false);
   const [cancelling, setCancelling] = useState(false);
   const [startingTrip, setStartingTrip] = useState(false);
   const [endingTrip, setEndingTrip] = useState(false);
-  const [localStatus, setLocalStatus] = useState(null);
   const [cashOverride, setCashOverride] = useState(null);
   const [actionError, setActionError] = useState('');
   const [ratingModalVisible, setRatingModalVisible] = useState(String(trip.status).toUpperCase() === 'COMPLETED');
@@ -51,12 +60,19 @@ export default function TripTrackingScreen({ route, navigation }) {
   const [reportReason, setReportReason] = useState(REPORT_REASONS[0]);
   const [reportDescription, setReportDescription] = useState('');
   const [submittingFeedback, setSubmittingFeedback] = useState(false);
+  const [ratedTripId, setRatedTripId] = useState(null);
+  const ratingNavigationAllowed = useRef(false);
+
+  useEffect(() => {
+    if (isDriver || !routeTrip?.id || currentClientTrip?.id !== routeTrip.id) return;
+    navigation.setParams({ trip: currentClientTrip });
+  }, [currentClientTrip, isDriver, navigation, routeTrip?.id]);
 
   const details = useMemo(() => {
     const driver = isDriver ? (trip.client || {}) : (trip.driver || {});
     const car = isDriver ? {} : (driver.car || trip.car || {});
     return {
-      name: driver.name || trip.driverName || 'بيانات السائق غير متاحة',
+      name: driver.name || (isDriver ? 'بيانات العميل غير متاحة' : trip.driverName || 'بيانات السائق غير متاحة'),
       rating: driver.avgRating ?? (isDriver ? trip.clientRating : trip.driverRating) ?? trip.rate,
       carModel: typeof car === 'string' ? car : car.model,
       plateNumber: typeof car === 'string' ? trip.plateNumber : car.plateNumber,
@@ -65,20 +81,22 @@ export default function TripTrackingScreen({ route, navigation }) {
     };
   }, [isDriver, trip]);
 
-  const status = String(localStatus || trip.status || '').toUpperCase();
-  const statusLabel = STATUS_LABELS[status] || 'جاري تحديث حالة الرحلة';
+  const statusLabel = (isDriver ? DRIVER_STATUS_LABELS : STATUS_LABELS)[status] || 'جاري تحديث حالة الرحلة';
   const visibleError = actionError || trackingError || locationError;
   // The client must rate before leaving a completed trip; the driver's own rating stays optional.
-  const ratingMandatory = !isDriver && ratingModalVisible;
+  const ratingMandatory = !isDriver && status === 'COMPLETED' && ratedTripId !== trip.id;
+  const showRatingModal = ratingModalVisible || ratingMandatory;
 
   useEffect(() => {
     if (!ratingMandatory) return undefined;
-    return navigation.addListener('beforeRemove', event => event.preventDefault());
+    return navigation.addListener('beforeRemove', event => {
+      if (!ratingNavigationAllowed.current) event.preventDefault();
+    });
   }, [navigation, ratingMandatory]);
 
   const callDriver = async () => {
     if (!details.phone) {
-      setActionError('رقم هاتف السائق غير متاح حاليًا');
+      setActionError(isDriver ? 'رقم هاتف العميل غير متاح حاليًا' : 'رقم هاتف السائق غير متاح حاليًا');
       return;
     }
     try {
@@ -105,11 +123,18 @@ export default function TripTrackingScreen({ route, navigation }) {
   const submitRating = async () => {
     if (!rating) return setActionError('اختار تقييم من نجمة إلى 5 نجوم');
     const ratedId = isDriver ? (trip.clientId || trip.client?.id) : (trip.driverId || trip.driver?.id);
-    if (!ratedId) return setActionError('بيانات السائق غير متاحة للتقييم');
+    if (!ratedId) return setActionError(isDriver ? 'بيانات العميل غير متاحة للتقييم' : 'بيانات السائق غير متاحة للتقييم');
     try {
       setSubmittingFeedback(true);
       setActionError('');
       await client.post(`/shared/trips/${trip.id}/rate`, { ratedId, rateStars: rating, comment: ratingComment.trim() || null });
+      if (!isDriver) {
+        ratingNavigationAllowed.current = true;
+        dispatch(clearCurrentTrip());
+        navigation.navigate('ClientTabs', { screen: 'Home' });
+        return;
+      }
+      setRatedTripId(trip.id);
       setRatingModalVisible(false);
     } catch (error) {
       setActionError(error.response?.data?.message || 'تعذر إرسال التقييم حاليًا');
@@ -120,7 +145,7 @@ export default function TripTrackingScreen({ route, navigation }) {
 
   const submitReport = async () => {
     const reportedId = isDriver ? (trip.clientId || trip.client?.id) : (trip.driverId || trip.driver?.id);
-    if (!reportedId) return setActionError('بيانات السائق غير متاحة للإبلاغ');
+    if (!reportedId) return setActionError(isDriver ? 'بيانات العميل غير متاحة للإبلاغ' : 'بيانات السائق غير متاحة للإبلاغ');
     try {
       setSubmittingFeedback(true);
       setActionError('');
@@ -148,8 +173,8 @@ export default function TripTrackingScreen({ route, navigation }) {
   };
 
   const finishEndTrip = () => {
-    dispatch(clearActiveTrip());
     setLocalStatus('COMPLETED');
+    if (isDriver) dispatch(setActiveTrip({ ...trip, status: 'COMPLETED' }));
     setCashOverride(null);
     setRatingModalVisible(true);
   };
@@ -191,9 +216,9 @@ export default function TripTrackingScreen({ route, navigation }) {
       setActionError('');
       if (isDriver) {
         await cancelBookedTripRequest(trip.id);
-        dispatch(clearActiveTrip());
         setCancelModalVisible(false);
         navigation.navigate('DriverTabs');
+        dispatch(clearActiveTrip());
         return;
       }
       const response = await client.patch(`/client/trips/${trip.id}/cancel`);
@@ -278,14 +303,25 @@ export default function TripTrackingScreen({ route, navigation }) {
         </View>
 
         <View style={{ flexDirection: 'row-reverse', gap: 10 }}>
-          <View style={{ flex: 1, backgroundColor: colors.surfaceElevated, borderRadius: 14, padding: 11 }}>
-            <Text style={{ color: colors.textSecondary, fontSize: 11, textAlign: 'right' }}>نوع العربية</Text>
-            <Text style={{ color: colors.textPrimary, fontWeight: '700', textAlign: 'right', marginTop: 3 }}>{details.carModel || 'غير متاح'}</Text>
-          </View>
-          <View style={{ flex: 1, backgroundColor: colors.surfaceElevated, borderRadius: 14, padding: 11 }}>
-            <Text style={{ color: colors.textSecondary, fontSize: 11, textAlign: 'right' }}>رقم اللوحة</Text>
-            <Text style={{ color: colors.textPrimary, fontWeight: '700', textAlign: 'right', marginTop: 3 }}>{details.plateNumber || 'غير متاح'}</Text>
-          </View>
+          {isDriver ? (
+            <View style={{ flex: 1, backgroundColor: colors.surfaceElevated, borderRadius: 14, padding: 11, gap: 5 }}>
+              <Text style={{ color: colors.textSecondary, fontSize: 11, textAlign: 'right' }}>نقطة الاستلام</Text>
+              <Text style={{ color: colors.textPrimary, fontWeight: '700', textAlign: 'right' }}>{trip.startName || 'غير متاحة'}</Text>
+              <Text style={{ color: colors.textSecondary, fontSize: 11, textAlign: 'right', marginTop: 3 }}>الوجهة</Text>
+              <Text style={{ color: colors.textPrimary, fontWeight: '700', textAlign: 'right' }}>{trip.endName || 'غير متاحة'}</Text>
+            </View>
+          ) : (
+            <>
+              <View style={{ flex: 1, backgroundColor: colors.surfaceElevated, borderRadius: 14, padding: 11 }}>
+                <Text style={{ color: colors.textSecondary, fontSize: 11, textAlign: 'right' }}>نوع العربية</Text>
+                <Text style={{ color: colors.textPrimary, fontWeight: '700', textAlign: 'right', marginTop: 3 }}>{details.carModel || 'غير متاح'}</Text>
+              </View>
+              <View style={{ flex: 1, backgroundColor: colors.surfaceElevated, borderRadius: 14, padding: 11 }}>
+                <Text style={{ color: colors.textSecondary, fontSize: 11, textAlign: 'right' }}>رقم اللوحة</Text>
+                <Text style={{ color: colors.textPrimary, fontWeight: '700', textAlign: 'right', marginTop: 3 }}>{details.plateNumber || 'غير متاح'}</Text>
+              </View>
+            </>
+          )}
         </View>
 
         {trip.ridersCount > 1 ? (
@@ -307,6 +343,18 @@ export default function TripTrackingScreen({ route, navigation }) {
             </Text>
           </View>
         ) : null}
+        {isDriver ? (
+          <View style={{ flexDirection: 'row-reverse', gap: 10 }}>
+            <View style={{ flex: 1, backgroundColor: colors.primaryMuted, borderRadius: 14, padding: 11 }}>
+              <Text style={{ color: colors.textSecondary, fontSize: 11, textAlign: 'right' }}>قيمة الرحلة</Text>
+              <Text style={{ color: colors.primary, fontWeight: '800', textAlign: 'right', marginTop: 3 }}>{trip.price ?? 0} ج.م</Text>
+            </View>
+            <View style={{ flex: 1, backgroundColor: colors.surfaceElevated, borderRadius: 14, padding: 11 }}>
+              <Text style={{ color: colors.textSecondary, fontSize: 11, textAlign: 'right' }}>طريقة الدفع</Text>
+              <Text style={{ color: colors.textPrimary, fontWeight: '700', textAlign: 'right', marginTop: 3 }}>{trip.paymentMethod === 'WALLET' ? 'المحفظة' : 'نقدًا'}</Text>
+            </View>
+          </View>
+        ) : null}
 
         <View style={{ flexDirection: 'row-reverse', gap: 10 }}>
           {isDriver ? (
@@ -317,7 +365,7 @@ export default function TripTrackingScreen({ route, navigation }) {
           ) : null}
           <Pressable onPress={callDriver} style={{ flex: 1, minHeight: 48, flexDirection: 'row-reverse', alignItems: 'center', justifyContent: 'center', gap: 7, borderRadius: 15, backgroundColor: colors.primary }}>
             <Ionicons name='call' size={18} color={colors.onPrimary} />
-            <Text style={{ color: colors.onPrimary, fontWeight: '800' }}>اتصال بالسائق</Text>
+            <Text style={{ color: colors.onPrimary, fontWeight: '800' }}>{isDriver ? 'اتصال بالعميل' : 'اتصال بالسائق'}</Text>
           </Pressable>
           <Pressable onPress={() => navigation.navigate('TripChat', { tripId: trip.id })} style={{ flex: 1, minHeight: 48, flexDirection: 'row-reverse', alignItems: 'center', justifyContent: 'center', gap: 7, borderRadius: 15, backgroundColor: colors.surfaceElevated, borderColor: colors.border, borderWidth: 1 }}>
             <Ionicons name='chatbubble-ellipses-outline' size={18} color={colors.primary} />
@@ -357,10 +405,17 @@ export default function TripTrackingScreen({ route, navigation }) {
           </View>
         ) : null}
         {status === 'COMPLETED' ? (
-          <Pressable onPress={() => setReportModalVisible(true)} style={{ minHeight: 40, flexDirection: 'row-reverse', alignItems: 'center', justifyContent: 'center', gap: 6 }}>
-            <Ionicons name='flag-outline' size={16} color={colors.error} />
-            <Text style={{ color: colors.error, fontWeight: '700' }}>الإبلاغ عن مشكلة</Text>
-          </Pressable>
+          <>
+            <Pressable onPress={() => setReportModalVisible(true)} style={{ minHeight: 40, flexDirection: 'row-reverse', alignItems: 'center', justifyContent: 'center', gap: 6 }}>
+              <Ionicons name='flag-outline' size={16} color={colors.error} />
+              <Text style={{ color: colors.error, fontWeight: '700' }}>الإبلاغ عن مشكلة</Text>
+            </Pressable>
+            {isDriver ? (
+              <Pressable onPress={() => navigation.navigate('DriverTabs')} style={{ minHeight: 46, alignItems: 'center', justifyContent: 'center', borderRadius: 14, backgroundColor: colors.primary }}>
+                <Text style={{ color: colors.onPrimary, fontWeight: '800' }}>رجوع للرئيسية</Text>
+              </Pressable>
+            ) : null}
+          </>
         ) : null}
       </View>
 
@@ -381,7 +436,7 @@ export default function TripTrackingScreen({ route, navigation }) {
         </View>
       </Modal>
 
-      <Modal transparent visible={ratingModalVisible} animationType='fade' onRequestClose={() => { if (!ratingMandatory) setRatingModalVisible(false); }}>
+      <Modal transparent visible={showRatingModal} animationType='fade' onRequestClose={() => { if (!ratingMandatory) setRatingModalVisible(false); }}>
         <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24, backgroundColor: colors.backdrop }}>
           <View style={{ width: '100%', maxWidth: 420, padding: 20, gap: 16, ...theme.components.modal }}>
             <Text style={{ color: colors.textPrimary, textAlign: 'center', fontSize: 20, fontWeight: '800' }}>قيّم رحلتك</Text>

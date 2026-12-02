@@ -1,5 +1,5 @@
 import { createAsyncThunk, createSlice } from '@reduxjs/toolkit';
-import { cancelOfferRequest, getActiveTripRequest, getAvailableTripsRequest, makeOfferRequest } from '../../../api/driver.api';
+import { cancelOfferRequest, getActiveTripRequest, getAvailableTripsRequest, getMyOffersRequest, makeOfferRequest } from '../../../api/driver.api';
 
 const getError = error => error.response?.data?.message || 'تعذر إتمام العملية، حاول مرة أخرى';
 
@@ -13,14 +13,21 @@ export const fetchActiveTrip = createAsyncThunk('driverTrip/fetchActiveTrip', as
   catch (error) { return rejectWithValue(getError(error)); }
 });
 
+export const fetchMyOffers = createAsyncThunk('driverTrip/fetchMyOffers', async (_, { rejectWithValue }) => {
+  try { return (await getMyOffersRequest()).data.data || []; }
+  catch (error) { return rejectWithValue(getError(error)); }
+});
+
+/** @type {import('@reduxjs/toolkit').AsyncThunk<any, { tripId: string, price: number, timeToReach: string }, { rejectValue: string }>} */
 export const makeOffer = createAsyncThunk('driverTrip/makeOffer', async ({ tripId, ...offer }, { rejectWithValue, getState }) => {
   try {
     const trip = getState().trip.availableTrips.find(item => item.id === tripId) || null;
     const data = (await makeOfferRequest(tripId, offer)).data.data;
-    return { tripId, trip, offer: data.offer || data, activeTrips: data.trips || [] };
+    return { tripId, trip, offer: data.offer };
   } catch (error) { return rejectWithValue(getError(error)); }
 });
 
+/** @type {import('@reduxjs/toolkit').AsyncThunk<string, string, { rejectValue: string }>} */
 export const cancelOffer = createAsyncThunk('driverTrip/cancelOffer', async (offerId, { rejectWithValue }) => {
   try { await cancelOfferRequest(offerId); return offerId; }
   catch (error) { return rejectWithValue(getError(error)); }
@@ -36,6 +43,9 @@ const tripSlice = createSlice({
     },
     clearActiveTrip: state => { state.activeTrip = null; },
     clearTripError: state => { state.error = null; },
+    updateOffer: (state, action) => {
+      state.offers = state.offers.map(offer => offer.id === action.payload.id ? { ...offer, ...action.payload } : offer);
+    },
     upsertAvailableTrip: (state, action) => {
       const trip = action.payload;
       const index = state.availableTrips.findIndex(item => item.id === trip.id);
@@ -54,19 +64,23 @@ const tripSlice = createSlice({
     .addCase(fetchActiveTrip.fulfilled, (state, action) => {
       state.activeTripLoading = false;
       state.activeTripLoaded = true;
-      if (action.payload) state.activeTrip = action.payload;
+      state.activeTrip = action.payload;
     })
     .addCase(fetchActiveTrip.rejected, (state, action) => { state.activeTripLoading = false; state.activeTripLoaded = true; state.error = action.payload; })
+    .addCase(fetchMyOffers.fulfilled, (state, action) => { state.offers = action.payload; })
     .addCase(makeOffer.fulfilled, (state, action) => {
       const offer = action.payload.offer;
-      state.offers.unshift({ ...offer, tripId: action.payload.tripId, trip: action.payload.trip });
+      const savedOffer = { ...offer, tripId: action.payload.tripId, trip: offer.trip || action.payload.trip };
+      const index = state.offers.findIndex(item => item.id === offer.id);
+      if (index === -1) state.offers.unshift(savedOffer);
+      else state.offers[index] = { ...state.offers[index], ...savedOffer };
       state.availableTrips = state.availableTrips.filter(trip => trip.id !== action.payload.tripId);
-      const acceptedTrip = action.payload.activeTrips.find(trip => trip.id === action.payload.tripId);
-      if (acceptedTrip) state.activeTrip = acceptedTrip;
     })
     .addCase(makeOffer.rejected, (state, action) => { state.error = action.payload; })
-    .addCase(cancelOffer.fulfilled, (state, action) => { state.offers = state.offers.filter(offer => offer.id !== action.payload); }),
+    .addCase(cancelOffer.fulfilled, (state, action) => {
+      state.offers = state.offers.map(offer => offer.id === action.payload ? { ...offer, status: 'CANCELLED' } : offer);
+    }),
 });
 
-export const { setActiveTrip, clearActiveTrip, clearTripError, upsertAvailableTrip, removeAvailableTrip } = tripSlice.actions;
+export const { setActiveTrip, clearActiveTrip, clearTripError, updateOffer, upsertAvailableTrip, removeAvailableTrip } = tripSlice.actions;
 export default tripSlice.reducer;

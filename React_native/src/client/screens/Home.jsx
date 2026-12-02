@@ -1,13 +1,13 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react'
+import React, { useCallback, useEffect, useState } from 'react'
 import { ActivityIndicator, Modal, Pressable, RefreshControl, ScrollView, Text, View } from 'react-native'
 import { Ionicons } from '@expo/vector-icons'
 import AsyncStorage from '@react-native-async-storage/async-storage'
-import { useNavigation, useRoute } from '@react-navigation/native'
+import { useFocusEffect, useNavigation, useRoute } from '@react-navigation/native'
 import { useDispatch, useSelector } from 'react-redux'
 import Header from '../components/Header'
 import client from '../../api/client'
 import { useTheme } from '../../theme/useTheme'
-import { cancelTrip, hydrateCurrentTrip } from '../../redux/slices/client/tripSlice'
+import { cancelTrip, clearCurrentTrip, hydrateCurrentTrip } from '../../redux/slices/client/tripSlice'
 import { updateClientInfo } from '../../redux/slices/client/authSlice'
 import { getStoredReputation } from '../../utils/reputation'
 import { ReputationDetailsModal, TemporaryBanBanner } from '../components/ReputationStatus'
@@ -45,14 +45,13 @@ const ClientHome = () => {
 	const [cancelling, setCancelling] = useState(false)
 	const [tripActionError, setTripActionError] = useState('')
 	const [reputationDetailsVisible, setReputationDetailsVisible] = useState(false)
-	const checkedCurrentTrip = useRef(false)
 
 	const loadLeaderboard = useCallback(async ({ refresh = false } = {}) => {
 		try {
 			if (refresh) setRefreshing(true)
 			else setLoadingLeaderboard(true)
 			setLeaderboardError('')
-			const response = await client.get('/leaderboard')
+			const response = await client.get('/shared/leaderboard')
 			setLeaderboard(response.data?.data?.currentWeek?.top10 ?? [])
 		} catch {
 			setLeaderboardError('تعذر تحميل الليدر بورد حالياً')
@@ -73,14 +72,16 @@ const ClientHome = () => {
 			.catch(() => {})
 	}, [dispatch])
 
-	useEffect(() => {
-		if (hasActiveTrip || checkedCurrentTrip.current) return
-		checkedCurrentTrip.current = true
+	useFocusEffect(useCallback(() => {
+		let cancelled = false
 		client.get('/client/trips').then(response => {
+			if (cancelled) return
 			const latestTrip = (response.data?.data || [])[0]
 			if (latestTrip && ['PENDING', 'BOOKED', 'STARTED'].includes(latestTrip.status)) dispatch(hydrateCurrentTrip(latestTrip))
-		}).catch(() => {})
-	}, [dispatch, hasActiveTrip])
+			else if (hasActiveTrip) dispatch(clearCurrentTrip())
+		}).catch(error => console.warn('تعذر تحديث حالة الرحلة:', error.response?.data?.message || error.message))
+		return () => { cancelled = true }
+	}, [dispatch, hasActiveTrip]))
 
 	useEffect(() => {
 		if (!route.params?.tripSuccess) return
@@ -207,6 +208,13 @@ const ClientHome = () => {
 								</View>
 							))}
 						</View>
+
+						{['BOOKED', 'STARTED'].includes(tripStatus) ? (
+							<Pressable onPress={() => navigation.navigate('TripTracking', { trip: currentTrip })} className='flex-row-reverse items-center justify-center gap-2 rounded-2xl py-3' style={{ backgroundColor: colors.primary }}>
+								<Ionicons name='navigate-outline' size={18} color={colors.onPrimary} />
+								<Text style={{ ...theme.typography.subtitle, color: colors.onPrimary }}>تتبع الرحلة</Text>
+							</Pressable>
+						) : null}
 
 						{canManageTrip ? (
 							<>

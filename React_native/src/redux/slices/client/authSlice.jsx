@@ -2,6 +2,7 @@ import { createSlice, createAsyncThunk } from '@reduxjs/toolkit';
 import * as SecureStore from 'expo-secure-store';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { loginRequest, registerRequest, getMeRequest, updateProfileRequest } from '../../../api/auth.api';
+import { removePushTokenRequest } from '../../../api/devices.api';
 
 // بترجع رسالة واضحة تفرّق بين "مش قادر يوصل للسيرفر" و "السيرفر رد برفض"
 const extractErrorMessage = error => {
@@ -39,6 +40,9 @@ export const register = createAsyncThunk('auth/register', async (formData, { rej
 });
 
 export const logout = createAsyncThunk('auth/logout', async () => {
+  try { await removePushTokenRequest(); } catch (error) { console.warn('تعذر حذف رمز إشعارات الجهاز:', error); }
+  const { disconnectSocket } = await import('../../../client/services/socket.service');
+  disconnectSocket();
   await SecureStore.deleteItemAsync('authToken');
   await AsyncStorage.removeItem('tripDraft');
 });

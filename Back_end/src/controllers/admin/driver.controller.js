@@ -1,6 +1,8 @@
 import { prisma } from '../../db.js';
 import { catchAsync } from '../../utils/catchAsync.js';
 import ApiError from '../../utils/ApiError.js';
+import { sendNotification } from '../../services/notification.service.js';
+import { withSignedKycDocuments } from '../../utils/kycDocuments.js';
 
 const completeKycWhere = {
 	driverLicense: { not: null },
@@ -36,12 +38,15 @@ export const getPendingDrivers = catchAsync(async (req, res) => {
 		include: { car: true },
 		orderBy: { createdAt: 'asc' },
 	});
-	res.status(200).json({ success: true, data: drivers });
+	res.status(200).json({ success: true, data: drivers.map(withSignedKycDocuments) });
 });
 
 export const reviewDriver = catchAsync(async (req, res) => {
 	const { id } = req.params;
 	const { decision } = req.body;
+	if (!['ACTIVE', 'REJECTED', 'BANNED'].includes(decision)) {
+		throw new ApiError(400, 'القرار لازم يكون ACTIVE أو REJECTED أو BANNED');
+	}
 
 	const driver = await prisma.user.findUnique({ where: { id }, include: { car: true } });
 	if (!driver || driver.role !== 'DRIVER') {
@@ -56,6 +61,17 @@ export const reviewDriver = catchAsync(async (req, res) => {
 
 	const updated = await prisma.user.update({
 		where: { id },
+		data: { accountStatus: decision, ...(decision === 'ACTIVE' ? {} : { isOnline: false }) },
+	});
+	await sendNotification({
+		userId: id,
+		title: decision === 'ACTIVE' ? 'تم قبول حسابك' : decision === 'REJECTED' ? 'تم رفض طلبك' : 'تم إيقاف حسابك',
+		body: decision === 'ACTIVE'
+			? 'تمت الموافقة على حسابك ويمكنك الآن استخدام التطبيق.'
+			: decision === 'REJECTED'
+				? 'تم رفض طلبك، حدّث مستنداتك وأعد الإرسال'
+				: 'تم إيقاف حسابك نهائيًا، تواصل مع الدعم لمعرفة التفاصيل.',
+		type: 'ACCOUNT_REVIEW',
 		data: { accountStatus: decision },
 	});
 

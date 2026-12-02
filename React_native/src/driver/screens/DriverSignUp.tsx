@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, TextInput } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useDispatch, useSelector } from 'react-redux';
-import { register } from '../../redux/slices/client/authSlice';
+import { register } from '../../redux/slices/driver/authSlice';
 import { useTheme } from '../../theme/useTheme';
 
 const fields = [
@@ -22,6 +22,7 @@ export default function DriverSignUp({ navigation }: any) {
   const submit = async () => {
     const required = ['name', 'username', 'phone'];
     if (required.some(key => !values[key]?.trim()) || !password) return setError('من فضلك أكمل كل الحقول المطلوبة.');
+    if (password.length < 8) return setError('كلمة السر لازم تكون 8 أحرف على الأقل');
     if (password !== confirmation) return setError('كلمتا المرور غير متطابقتين.');
     const digits = values.phone.replace(/\s+/g, '').replace(/^0/, '');
     if (!/^(10|11|12|15)\d{8}$/.test(digits)) return setError('أدخل رقم هاتف مصري صحيح.');

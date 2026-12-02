@@ -5,6 +5,7 @@ import { catchAsync } from '../../utils/catchAsync.js';
 import { generateToken } from '../../utils/auth.helpers.js';
 import { recalculateUserReputation } from '../../services/reputation.service.js';
 import { generateReferralCode } from '../../utils/referral.js';
+import { emitToOnlineDrivers, emitToUser, disconnectUserSockets } from '../../socket/index.js';
 
 const publicUserFields = {
 	id: true,
@@ -109,6 +110,9 @@ export const register = catchAsync(async (req, res) => {
 
 	if (!name || !phone || !password || !username) {
 		throw new ApiError(400, 'كل الحقول المطلوبة لازم تتملى');
+	}
+	if (password.length < 8) {
+		throw new ApiError(400, 'كلمة السر لازم تكون 8 أحرف على الأقل');
 	}
 
 	const existingPhone = await prisma.user.findUnique({ where: { phone_role: { phone, role: 'CLIENT' } } });
@@ -296,9 +300,53 @@ export const deleteAccount = catchAsync(async (req, res) => {
 
 	const suffix = `${Date.now()}-${userId}`;
 	const disabledPassword = await bcrypt.hash(`${suffix}-${Math.random()}`, 10);
-	await prisma.$transaction([
-		prisma.deviceToken.deleteMany({ where: { userId } }),
-		prisma.user.update({
+	const cancelled = await prisma.$transaction(async tx => {
+		await tx.$queryRaw`SELECT "id" FROM "User" WHERE "id" = ${userId} FOR UPDATE`;
+		const activeTrip = await tx.trip.findFirst({
+			where: {
+				status: { in: ['BOOKED', 'STARTED'] },
+				OR: [{ clientId: userId }, { driverId: userId }],
+			},
+			select: { id: true },
+		});
+		if (activeTrip) throw new ApiError(409, 'لا يمكن حذف الحساب أثناء وجود رحلة نشطة');
+
+		const currentUser = await tx.user.findUnique({ where: { id: userId }, select: { wallet: true } });
+		if ((currentUser?.wallet ?? 0) > 0) {
+			throw new ApiError(409, 'يرجى سحب رصيد المحفظة قبل حذف الحساب');
+		}
+
+		const cancelledAt = new Date();
+		const pendingTrips = await tx.trip.findMany({
+			where: { clientId: userId, status: 'PENDING' },
+			select: { id: true },
+		});
+		const pendingOffers = await tx.offer.findMany({
+			where: {
+				status: 'PENDING',
+				OR: [
+					{ driverId: userId },
+					{ trip: { is: { clientId: userId, status: 'PENDING' } } },
+				],
+			},
+			select: { id: true, tripId: true, driverId: true },
+		});
+		await tx.trip.updateMany({
+			where: { clientId: userId, status: 'PENDING' },
+			data: { status: 'CANCELLED', cancelledAt },
+		});
+		await tx.offer.updateMany({
+			where: {
+				status: 'PENDING',
+				OR: [
+					{ driverId: userId },
+					{ trip: { is: { clientId: userId, status: 'PENDING' } } },
+				],
+			},
+			data: { status: 'CANCELLED' },
+		});
+		await tx.deviceToken.deleteMany({ where: { userId } });
+		await tx.user.update({
 			where: { id: userId },
 			data: {
 				name: 'حساب محذوف',
@@ -313,8 +361,17 @@ export const deleteAccount = catchAsync(async (req, res) => {
 				token: null,
 				accountStatus: 'BANNED',
 				isPhoneVerified: false,
+				isOnline: false,
 			},
-		}),
-	]);
+		});
+		return { pendingTrips, pendingOffers };
+	}, { isolationLevel: 'Serializable' });
+	cancelled.pendingTrips.forEach(trip => emitToOnlineDrivers('ride:cancelled', { tripId: trip.id }));
+	cancelled.pendingOffers.forEach(offer => emitToUser(offer.driverId, 'offer:closed', {
+		tripId: offer.tripId,
+		offerId: offer.id,
+		status: 'CANCELLED',
+	}));
+	disconnectUserSockets(userId);
 	res.status(200).json({ success: true, message: 'تم حذف الحساب بنجاح' });
 });

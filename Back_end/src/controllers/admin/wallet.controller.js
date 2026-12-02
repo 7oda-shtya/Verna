@@ -1,17 +1,12 @@
-import { Prisma } from '@prisma/client';
 import { prisma } from '../../db.js';
 import { catchAsync } from '../../utils/catchAsync.js';
 import ApiError from '../../utils/ApiError.js';
 import { sendNotification } from '../../services/notification.service.js';
 import { approveRechargeRequest } from '../../services/wallet.service.js';
+import { refundWithdrawalReservation } from '../../services/withdrawalReservation.js';
+import { retryTransaction } from '../../utils/retryTransaction.js';
 
 const withdrawalMethods = ['VODAFONE_CASH', 'ETISALAT_CASH', 'INSTAPAY', 'BANK_ACCOUNT'];
-
-const modelFor = type => {
-  if (type === 'recharge') return prisma.rechargeRequest;
-  if (type === 'withdrawal') return prisma.withdrawalRequest;
-  throw new ApiError(400, 'نوع الطلب غير صالح');
-};
 
 export const getPendingWalletRequests = catchAsync(async (req, res) => {
   const [recharges, withdrawals] = await Promise.all([
@@ -23,29 +18,29 @@ export const getPendingWalletRequests = catchAsync(async (req, res) => {
 
 export const reviewWalletRequest = catchAsync(async (req, res) => {
   const { type, id } = req.params;
-  const status = req.body.status?.toUpperCase();
+  const status = req.body.status;
   if (!['APPROVED', 'REJECTED'].includes(status)) throw new ApiError(400, 'القرار لازم يكون APPROVED أو REJECTED');
-  const model = modelFor(type);
+  if (!['recharge', 'withdrawal'].includes(type)) throw new ApiError(400, 'نوع الطلب غير صالح');
 
-  const updated = await prisma.$transaction(async tx => {
+  const updated = await retryTransaction(() => prisma.$transaction(async tx => {
     const txModel = type === 'recharge' ? tx.rechargeRequest : tx.withdrawalRequest;
     const request = await txModel.findUnique({ where: { id } });
     if (!request) throw new ApiError(404, 'الطلب غير موجود');
     if (request.status !== 'PENDING') throw new ApiError(409, 'تمت مراجعة الطلب من قبل');
 
-    if (status === 'APPROVED') {
-      if (type === 'recharge') {
-        return approveRechargeRequest(tx, request.id);
-      } else {
-        const result = await tx.user.updateMany({
-          where: { id: request.userId, wallet: { gte: request.amount } },
-          data: { wallet: { decrement: request.amount } },
-        });
-        if (!result.count) throw new ApiError(400, 'رصيد المستخدم غير كافي');
-      }
+    if (type === 'recharge' && status === 'APPROVED') {
+      return approveRechargeRequest(tx, request.id);
     }
-    return txModel.update({ where: { id }, data: { status, reviewedAt: new Date() } });
-  }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
+    const transition = await txModel.updateMany({
+      where: { id, status: 'PENDING' },
+      data: { status, reviewedAt: new Date() },
+    });
+    if (transition.count !== 1) throw new ApiError(409, 'تمت مراجعة الطلب من قبل');
+    if (type === 'withdrawal' && status === 'REJECTED') {
+      await refundWithdrawalReservation(tx, request);
+    }
+    return txModel.findUnique({ where: { id } });
+  }, { isolationLevel: 'Serializable' }));
 
   await sendNotification({
     userId: updated.userId,

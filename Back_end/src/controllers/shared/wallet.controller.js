@@ -2,6 +2,7 @@ import { prisma } from '../../db.js';
 import { catchAsync } from '../../utils/catchAsync.js';
 import ApiError from '../../utils/ApiError.js';
 import { getAppSettings } from '../../services/settings.service.js';
+import { reserveWithdrawalAmount } from '../../services/withdrawalReservation.js';
 
 function requestData(req) {
   const amount = Number(req.body.amount);
@@ -25,12 +26,15 @@ export const submitWithdrawal = catchAsync(async (req, res) => {
   if (!Number.isInteger(amount) || amount <= 0) throw new ApiError(400, 'المبلغ لازم يكون رقم صحيح أكبر من صفر');
   if (!['VODAFONE_CASH', 'ETISALAT_CASH', 'INSTAPAY', 'BANK_ACCOUNT'].includes(method)) throw new ApiError(400, 'طريقة السحب غير صالحة');
   if (!destinationDetails) throw new ApiError(400, 'بيانات التحويل مطلوبة');
-  const user = await prisma.user.findUnique({ where: { id: req.user.id }, select: { wallet: true } });
-  if (user.wallet < amount) throw new ApiError(400, 'الرصيد غير كافي');
   const feeConfig = await prisma.withdrawalFeeConfig.findUnique({ where: { method } });
   const feeAmount = Math.round((feeConfig?.feeFixed || 0) + (amount * (feeConfig?.feePercent || 0) / 100));
   const netAmount = Math.max(amount - feeAmount, 0);
-  const request = await prisma.withdrawalRequest.create({ data: { userId: req.user.id, amount, method, destinationDetails, feeAmount, netAmount } });
+  const request = await prisma.$transaction(async tx => {
+    await reserveWithdrawalAmount(tx, req.user.id, amount);
+    return tx.withdrawalRequest.create({
+      data: { userId: req.user.id, amount, reserved: true, reservedAmount: amount, method, destinationDetails, feeAmount, netAmount },
+    });
+  });
   res.status(201).json({ success: true, data: request });
 });
 

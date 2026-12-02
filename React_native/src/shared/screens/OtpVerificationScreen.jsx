@@ -8,7 +8,8 @@ import AuthBackdrop from '../components/AuthBackdrop'
 const CODE_LENGTH = 6
 const PHONE_VERIFICATION = 'PHONE_VERIFICATION'
 
-export default function OtpVerificationScreen({ navigation, route, phone: phoneProp, purpose: purposeProp, onVerified }) {
+/** @param {{ navigation?: any, route?: any, phone?: string, purpose?: string, onVerified?: (code: string) => void }} [props] */
+export default function OtpVerificationScreen({ navigation, route, phone: phoneProp, purpose: purposeProp, onVerified } = {}) {
 	const { theme } = useTheme()
 	const { colors } = theme
 	const phone = phoneProp || route?.params?.phone
@@ -34,7 +35,11 @@ export default function OtpVerificationScreen({ navigation, route, phone: phoneP
 	const focusIndex = index => inputRefs.current[index]?.focus()
 
 	const requestCode = async () => {
-		if (!phone || loading || cooldown > 0) return
+		if (!phone) {
+			setError('رقم الهاتف غير متاح، سجّل الدخول مرة أخرى وحاول من جديد')
+			return
+		}
+		if (loading || cooldown > 0) return
 		setLoading(true)
 		setError('')
 		try {

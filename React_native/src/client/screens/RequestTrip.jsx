@@ -4,7 +4,7 @@ import { useNavigation, useRoute } from '@react-navigation/native'
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import { getRouteRequest } from '../../api/routing.api'
 import { nearestPlaceRequest } from '../services/place.service'
-import { ActivityIndicator, Modal, Pressable, Text, TextInput, View } from 'react-native'
+import { ActivityIndicator, Alert, Modal, Pressable, Text, TextInput, View } from 'react-native'
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import Ionicons from '@expo/vector-icons/Ionicons'
 import TripRouteMap from '../components/map/TripRouteMap'
@@ -19,6 +19,8 @@ import { TOUR_IDS, TourTarget, useTour } from '../../tour'
 
 export const TRIP_DRAFT_STORAGE_KEY = 'tripDraft'
 
+const SCHEDULED_TIME_MIN_LEAD_MS = 45 * 60 * 1000
+const SCHEDULED_TIME_MAX_LEAD_MS = 12 * 60 * 60 * 1000
 const emptyDraft = { startPin: null, endPin: null, waypoints: [], route: null }
 const FAVORITE_ICONS = ['home', 'briefcase', 'barbell', 'school', 'star', 'heart', 'location']
 
@@ -34,6 +36,7 @@ const RequestTrip = () => {
 	const navigation = useNavigation()
 	const route = useRoute()
 	const editTripId = route.params?.editTripId || null
+	const fromExpiryPush = route.params?.fromExpiryPush === true
 	const clientId = useSelector(state => state.auth.id)
 	const isTemporarilyBanned = useSelector(state => Boolean(state.auth?.isBanned))
 	const walletBalance = Number(useSelector(state => state.auth?.wallet) || 0)
@@ -51,6 +54,7 @@ const RequestTrip = () => {
 	const [saving, setSaving] = useState(false)
 	const [toast, setToast] = useState('')
 	const [timing, setTiming] = useState('now')
+	const [scheduleReferenceTime, setScheduleReferenceTime] = useState(() => new Date())
 	const [scheduledTime, setScheduledTime] = useState(null)
 	const [passengerCount, setPassengerCount] = useState(1)
 	const [vehicleCategory, setVehicleCategory] = useState('economy')
@@ -68,20 +72,61 @@ const RequestTrip = () => {
 	}, [toast])
 
 	useEffect(() => {
-		AsyncStorage.getItem(TRIP_DRAFT_STORAGE_KEY).then(saved => {
+		let cancelled = false
+		const loadDraft = async () => {
+			if (editTripId && fromExpiryPush) {
+				try {
+					const response = await client.get('/client/trips')
+					if (cancelled) return
+					const trip = response.data?.data?.find(item => item.id === editTripId)
+					if (!trip || trip.status !== 'PENDING') {
+						Alert.alert('الرحلة غير متاحة', 'انتهت صلاحية طلب الرحلة أو لم تعد متاحة للتعديل.', [
+							{ text: 'حسنًا', onPress: () => navigation.goBack() },
+						])
+						return
+					}
+					setTripDraft({
+						startPin: { lat: trip.startLat, lng: trip.startLng, name: trip.startName },
+						endPin: { lat: trip.endLat, lng: trip.endLng, name: trip.endName },
+						waypoints: Array.isArray(trip.waypoints) ? trip.waypoints : [],
+						route: trip.route || null,
+					})
+					setPassengerCount(trip.ridersCount || 1)
+					setDriverNotes(trip.customerNote || '')
+					setPaymentMethod((trip.paymentMethod || 'CASH').toLowerCase())
+					setVehicleCategory(trip.vehicleCategory || 'economy')
+					setTiming(trip.scheduledTime ? 'later' : 'now')
+					setScheduledTime(trip.scheduledTime ? new Date(trip.scheduledTime) : null)
+				} catch (error) {
+					if (cancelled) return
+					if ([400, 404].includes(error.response?.status)) {
+						Alert.alert('الرحلة غير متاحة', 'انتهت صلاحية طلب الرحلة أو لم تعد متاحة للتعديل.', [
+							{ text: 'حسنًا', onPress: () => navigation.goBack() },
+						])
+						return
+					}
+					setBookingError(error.response?.data?.message || 'تعذر تحميل بيانات الرحلة للتعديل.')
+				}
+				if (!cancelled) setDraftLoaded(true)
+				return
+			}
+			const saved = await AsyncStorage.getItem(TRIP_DRAFT_STORAGE_KEY)
+			if (cancelled) return
 			if (saved) {
 				try {
 					setTripDraft(JSON.parse(saved))
 				} catch { }
 			}
 			setDraftLoaded(true)
-		})
-	}, [])
+		}
+		loadDraft()
+		return () => { cancelled = true }
+	}, [editTripId, fromExpiryPush, navigation])
 
 	useEffect(() => {
-		if (!draftLoaded) return
+		if (!draftLoaded || fromExpiryPush) return
 		AsyncStorage.setItem(TRIP_DRAFT_STORAGE_KEY, JSON.stringify(tripDraft))
-	}, [tripDraft, draftLoaded])
+	}, [tripDraft, draftLoaded, fromExpiryPush])
 
 	useEffect(() => {
 		if (!draftLoaded || !tourReady || activeTourId || isTourSeen(TOUR_IDS.TRIP_REQUEST)) return
@@ -203,11 +248,11 @@ const RequestTrip = () => {
 		let selectedScheduledDate = null
 		if (timing === 'later') {
 			const now = new Date()
-			now.setSeconds(0, 0)
-			const maximumTime = new Date(now.getTime() + 12 * 60 * 60 * 1000)
+			const minimumTime = new Date(now.getTime() + SCHEDULED_TIME_MIN_LEAD_MS)
+			const maximumTime = new Date(now.getTime() + SCHEDULED_TIME_MAX_LEAD_MS)
 			selectedScheduledDate = scheduledTime instanceof Date ? scheduledTime : null
-			if (!selectedScheduledDate || Number.isNaN(selectedScheduledDate.getTime()) || selectedScheduledDate < now || selectedScheduledDate > maximumTime) {
-				setBookingError('اختار موعدًا من الوقت الحالي وحتى 12 ساعة قادمة.')
+			if (!selectedScheduledDate || Number.isNaN(selectedScheduledDate.getTime()) || selectedScheduledDate < minimumTime || selectedScheduledDate > maximumTime) {
+				setBookingError('اختار موعدًا بعد 45 دقيقة من الآن على الأقل وحتى 12 ساعة قادمة، أو اختار «أقرب وقت».')
 				return
 			}
 		}
@@ -421,7 +466,10 @@ const RequestTrip = () => {
 					</Pressable>
 				</TourTarget>
 				<Pressable
-					onPress={() => setBookingStep(2)}
+					onPress={() => {
+						setScheduleReferenceTime(new Date())
+						setBookingStep(2)
+					}}
 					disabled={!tripDraft.route}
 					className='flex-1'
 					style={{
@@ -438,9 +486,12 @@ const RequestTrip = () => {
 			</> : (
 				<TripBookingDetails
 					route={tripDraft.route}
+					minimumScheduledTime={new Date(scheduleReferenceTime.getTime() + SCHEDULED_TIME_MIN_LEAD_MS)}
+					maximumScheduledTime={new Date(scheduleReferenceTime.getTime() + SCHEDULED_TIME_MAX_LEAD_MS)}
 					timing={timing}
 					onTimingChange={value => {
 						setTiming(value)
+						if (value === 'later') setScheduleReferenceTime(new Date())
 						if (value === 'now') setScheduledTime(null)
 					}}
 					scheduledTime={scheduledTime}

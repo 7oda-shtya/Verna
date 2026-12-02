@@ -13,12 +13,15 @@ import ForgotPasswordScreen from '../shared/screens/ForgotPasswordScreen'
 import OtpVerificationScreen from '../shared/screens/OtpVerificationScreen'
 import NewPasswordScreen from '../shared/screens/NewPasswordScreen'
 import SuggestPlaceScreen from '../client/screens/SuggestPlaceScreen'
+import ClientPushNotificationListener from '../client/components/ClientPushNotificationListener'
 
 const Stack = createNativeStackNavigator()
 
 const ClientNavigator = () => {
 	return (
-		<Stack.Navigator screenOptions={{ headerShown: false }} initialRouteName='ClientTabs'>
+		<>
+			<ClientPushNotificationListener />
+			<Stack.Navigator screenOptions={{ headerShown: false }} initialRouteName='ClientTabs'>
 			{/* الشاشة دي هي اللي فيها التابز الأربعة والناف بار العائم */}
 			<Stack.Screen name='ClientTabs' component={ClientTabs} />
 
@@ -35,7 +38,8 @@ const ClientNavigator = () => {
 			<Stack.Screen name='OtpVerification' component={OtpVerificationScreen} options={{ animation: 'slide_from_right' }} />
 			<Stack.Screen name='NewPassword' component={NewPasswordScreen} options={{ animation: 'slide_from_right' }} />
 			<Stack.Screen name='SuggestPlace' component={SuggestPlaceScreen} options={{ animation: 'slide_from_right' }} />
-		</Stack.Navigator>
+			</Stack.Navigator>
+		</>
 	)
 }
 

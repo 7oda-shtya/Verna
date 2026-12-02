@@ -5,6 +5,12 @@ on:
     branches:
       - main
   workflow_dispatch:
+    inputs:
+      run_migrations:
+        description: Run Prisma migrations against the production DATABASE_URL before deployment
+        type: boolean
+        required: false
+        default: false
 
 jobs:
   build:
@@ -27,7 +33,7 @@ jobs:
       - name: Zip artifact for deployment
         run: |
           cd Back_end
-          zip -r ../release.zip . -x "node_modules/*"
+          zip -r ../release.zip .
 
       - name: Upload artifact for deployment job
         uses: actions/upload-artifact@v4
@@ -35,9 +41,30 @@ jobs:
           name: node-app
           path: release.zip
 
+  migrate:
+    if: github.event_name == 'workflow_dispatch' && inputs.run_migrations
+    runs-on: ubuntu-latest
+    env:
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Node.js version
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20.x'
+
+      - name: Install backend dependencies
+        run: cd Back_end && npm ci
+
+      - name: Deploy production database migrations
+        run: cd Back_end && npx prisma migrate deploy
+
   deploy:
     runs-on: ubuntu-latest
-    needs: build
+    needs: [build, migrate]
+    if: always() && needs.build.result == 'success' && (needs.migrate.result == 'success' || needs.migrate.result == 'skipped')
     environment:
       name: 'Production'
 

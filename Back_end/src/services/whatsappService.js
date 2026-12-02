@@ -2,7 +2,11 @@ import { rm } from 'node:fs/promises';
 import { DisconnectReason, Browsers, makeWASocket, useMultiFileAuthState } from 'baileys';
 import qrcode from 'qrcode-terminal';
 
-const AUTH_FOLDER = 'auth_info_baileys';
+const AUTH_FOLDER =
+  process.env.WHATSAPP_AUTH_DIR ||
+  (process.env.WEBSITE_INSTANCE_ID || process.env.WEBSITE_SITE_NAME
+    ? '/home/whatsapp_auth'
+    : './auth_info_baileys');
 const RECONNECT_DELAY_MS = 3_000;
 
 let sock = null;

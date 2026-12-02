@@ -4,17 +4,50 @@ import { prisma } from '../../db.js';
 import { catchAsync } from '../../utils/catchAsync.js';
 import { generateToken } from '../../utils/auth.helpers.js';
 import { generateReferralCode } from '../../utils/referral.js';
+import { clearAutoOffline } from '../../socket/index.js';
+import { assertDriverCanGoOnline } from '../../services/driverStatus.js';
+import { withSignedKycDocuments } from '../../utils/kycDocuments.js';
 
+function driverUserShape(user) {
+	return withSignedKycDocuments({
+		id: user.id, name: user.name, phone: user.phone, email: user.email, role: user.role,
+		avatar: user.avatar, homeAddress: user.homeAddress, officeAddress: user.officeAddress,
+		wallet: user.wallet, username: user.username, avgRating: user.avgRating,
+		referralCode: user.referralCode, accountStatus: user.accountStatus, createdAt: user.createdAt,
+		isPhoneVerified: user.isPhoneVerified, isOnline: user.isOnline,
+		driverLicense: user.driverLicense, nationalIdFront: user.nationalIdFront, nationalIdBack: user.nationalIdBack,
+		reputationScore: user.reputationScore, reputationLabel: user.reputationLabel,
+		reputationUpdatedAt: user.reputationUpdatedAt, reputationCompletedTrips: user.reputationCompletedTrips,
+		reputationCancelledTrips: user.reputationCancelledTrips,
+		reputationAcceptedReports: user.reputationAcceptedReports, isBanned: user.isBanned,
+		banReason: user.banReason, banStartAt: user.banStartAt, banEndAt: user.banEndAt,
+		reputationBanEndAt: user.reputationBanEndAt, rapidCancelBanEndAt: user.rapidCancelBanEndAt,
+		car: user.car && {
+			model: user.car.model, plateNumber: user.car.plateNumber, picture: user.car.picture,
+			licenseDocument: user.car.licenseDocument, seats: user.car.seats,
+		},
+	});
+}
 
 export const register = catchAsync(async (req, res) => {
 	const { name, phone, email, password, username, referralCode } = req.body;
+	const cleanName = typeof name === 'string' ? name.trim() : '';
+	const cleanUsername = typeof username === 'string' ? username.trim() : '';
+	const cleanPhone = typeof phone === 'string' ? phone.trim() : '';
+	const cleanEmail = typeof email === 'string' ? email.trim() : null;
 
-	if (!name || !phone || !password || !username) {
+	if (!cleanName || !cleanPhone || !password || !cleanUsername) {
 		throw new ApiError(400, 'كل الحقول المطلوبة لازم تتملى');
+	}
+	if (typeof password !== 'string' || password.length < 8) {
+		throw new ApiError(400, 'كلمة السر لازم تكون 8 أحرف على الأقل');
+	}
+	if (!/^\+20(10|11|12|15)\d{8}$/.test(cleanPhone)) {
+		throw new ApiError(400, 'أدخل رقم هاتف مصري صحيح');
 	}
 
 	const existingUser = await prisma.user.findFirst({
-		where: { OR: [{ phone, role: 'DRIVER' }, ...(email ? [{ email }] : []), { username }] }
+		where: { OR: [{ phone: cleanPhone, role: 'DRIVER' }, ...(cleanEmail ? [{ email: cleanEmail }] : []), { username: cleanUsername }] }
 	});
 	if (existingUser) {
 		throw new ApiError(400, 'الرقم أو الإيميل أو اسم المستخدم ده مستخدم قبل كده');
@@ -32,16 +65,18 @@ export const register = catchAsync(async (req, res) => {
 	const newUser = await prisma.$transaction(async (tx) => {
 		const user = await tx.user.create({
 			data: {
-				name,
-				phone,
-				email,
+				name: cleanName,
+				phone: cleanPhone,
+				email: cleanEmail || null,
 				password: hashedPassword,
-				username,
+				username: cleanUsername,
 				role: 'DRIVER',
 				accountStatus: 'PENDING',
-				referralCode: generateReferralCode(name),
-				referredById
-				,driverLicense: req.files?.license?.[0]?.path || null
+				referralCode: generateReferralCode(cleanName),
+				referredById,
+				driverLicense: req.files?.license?.[0]?.filename || req.files?.license?.[0]?.path || null,
+				nationalIdFront: req.files?.nationalIdFront?.[0]?.filename || req.files?.nationalIdFront?.[0]?.path || null,
+				nationalIdBack: req.files?.nationalIdBack?.[0]?.filename || req.files?.nationalIdBack?.[0]?.path || null,
 			}
 		});
 		await tx.car.create({
@@ -50,6 +85,7 @@ export const register = catchAsync(async (req, res) => {
 				model: '',
 				driverId: user.id,
 				picture: req.files?.carPicture?.[0]?.path || null,
+				licenseDocument: req.files?.carLicense?.[0]?.filename || req.files?.carLicense?.[0]?.path || null,
 			},
 		});
 		return await tx.user.findUnique({
@@ -65,27 +101,7 @@ export const register = catchAsync(async (req, res) => {
 		success: true,
 		data: {
 			token,
-			user: {
-				id: newUser.id,
-				name: newUser.name,
-				role: newUser.role,
-				accountStatus: newUser.accountStatus,
-				isOnline: newUser.isOnline,
-				// Fixed: this response never included isPhoneVerified, so after every
-				// register/login the app's Redux state fell back to its initial `false`
-				// value (since the field was simply absent from the payload) and gated the
-				// driver into the OTP screen again even though the DB already had
-				// isPhoneVerified: true from a previous verification. /auth/me was fine
-				// (it selects the full profile), which is why a silent session restore
-				// worked but an explicit register/login kept re-asking for the code.
-				isPhoneVerified: newUser.isPhoneVerified,
-				included: {
-					car: {
-						plateNumber: newUser.car.plateNumber,
-						model: newUser.car.model
-					}
-				}
-			}
+			user: driverUserShape(newUser)
 
 		}
 	});
@@ -102,12 +118,12 @@ export const login = catchAsync(async (req, res) => {
 	if (!user) {
 		throw new ApiError(401, 'الرقم أو كلمة السر غلط');
 	}
-	if (user.role !== 'DRIVER') {
-		throw new ApiError(403, 'الحساب ده مش مسجل كسواق');
-	}
 	const isMatched = await bcrypt.compare(password, user.password);
 	if (!isMatched) {
 		throw new ApiError(401, 'الرقم أو كلمة السر غلط');
+	}
+	if (user.accountStatus === 'BANNED') {
+		throw new ApiError(403, 'تم إيقاف حسابك، تواصل مع الدعم لمعرفة التفاصيل');
 	}
 
 	if (!user.car) {
@@ -119,22 +135,7 @@ export const login = catchAsync(async (req, res) => {
 		success: true,
 		data: {
 			token,
-			user: {
-				id: user.id,
-				name: user.name,
-				role: user.role,
-				accountStatus: user.accountStatus,
-				isOnline: user.isOnline,
-				// Same fix as register(): include the real persisted value instead of
-				// letting the app default it to false on every login.
-				isPhoneVerified: user.isPhoneVerified,
-				included: {
-					car: {
-						plateNumber: user.car.plateNumber,
-						model: user.car.model
-					}
-				}
-			}
+			user: driverUserShape(user)
 		}
 	})
 })
@@ -152,12 +153,13 @@ export const me = catchAsync(async (req, res) => {
 			reputationScore: true, reputationLabel: true, reputationUpdatedAt: true,
 			reputationCompletedTrips: true, reputationCancelledTrips: true, reputationAcceptedReports: true,
 			isBanned: true, banReason: true, banStartAt: true, banEndAt: true,
+			reputationBanEndAt: true, rapidCancelBanEndAt: true,
 			car: { select: { model: true, plateNumber: true, picture: true, licenseDocument: true, seats: true } },
 		},
 	});
 	res.status(200).json({
 		success: true,
-		data: { user }
+		data: { user: withSignedKycDocuments(user) }
 	});
 });
 
@@ -194,35 +196,79 @@ export const updateDriverProfile = catchAsync(async (req, res) => {
 });
 
 export const toggleDriverStatus = catchAsync(async (req, res) => {
-	const current = await prisma.user.findUnique({ where: { id: req.user.id }, select: { id: true, role: true, isOnline: true } });
+	const current = await prisma.user.findUnique({
+		where: { id: req.user.id },
+		select: {
+			id: true, role: true, isOnline: true, accountStatus: true, isBanned: true,
+			reputationBanEndAt: true, rapidCancelBanEndAt: true,
+		},
+	});
 	if (!current || current.role !== 'DRIVER') throw new ApiError(403, 'هذا الإجراء متاح للسائقين فقط');
 	const isOnline = typeof req.body.isOnline === 'boolean' ? req.body.isOnline : !current.isOnline;
+	if (isOnline) assertDriverCanGoOnline(current);
 	const user = await prisma.user.update({ where: { id: current.id }, data: { isOnline }, select: { id: true, isOnline: true } });
+	if (!isOnline) clearAutoOffline(current.id);
 	res.status(200).json({ success: true, data: user });
 });
 
 export const updateKyc = catchAsync(async (req, res) => {
 	const driverId = req.user.id;
 	const data = {};
-	if (req.files?.license?.[0]) data.driverLicense = req.files.license[0].path;
-	if (req.files?.nationalIdFront?.[0]) data.nationalIdFront = req.files.nationalIdFront[0].path;
-	if (req.files?.nationalIdBack?.[0]) data.nationalIdBack = req.files.nationalIdBack[0].path;
+	if (req.files?.license?.[0]) data.driverLicense = req.files.license[0].filename || req.files.license[0].path;
+	if (req.files?.nationalIdFront?.[0]) data.nationalIdFront = req.files.nationalIdFront[0].filename || req.files.nationalIdFront[0].path;
+	if (req.files?.nationalIdBack?.[0]) data.nationalIdBack = req.files.nationalIdBack[0].filename || req.files.nationalIdBack[0].path;
 	const carData = {};
 	if (req.files?.carPicture?.[0]) carData.picture = req.files.carPicture[0].path;
-	if (req.files?.carLicense?.[0]) carData.licenseDocument = req.files.carLicense[0].path;
+	if (req.files?.carLicense?.[0]) carData.licenseDocument = req.files.carLicense[0].filename || req.files.carLicense[0].path;
 	if (req.body.model) carData.model = req.body.model.trim();
 	if (req.body.plateNumber) carData.plateNumber = req.body.plateNumber.trim();
+	if (req.body.seats !== undefined) {
+		const seats = Number(req.body.seats);
+		if (!Number.isInteger(seats) || seats < 1 || seats > 8) {
+			throw new ApiError(400, 'عدد المقاعد لازم يكون رقم صحيح من 1 إلى 8', 'seats');
+		}
+		carData.seats = seats;
+	}
 
-	const [user, car] = await prisma.$transaction([
-		prisma.user.update({
-			where: { id: driverId },
-			data,
-			select: {
-				id: true, name: true, phone: true, email: true, role: true, avatar: true, accountStatus: true,
-				isOnline: true, driverLicense: true, nationalIdFront: true, nationalIdBack: true,
-			},
-		}),
-		prisma.car.update({ where: { driverId }, data: carData, select: { model: true, plateNumber: true, picture: true, licenseDocument: true, seats: true } }),
-	]);
-	res.status(200).json({ success: true, data: { user, car } });
+	const { user, car } = await prisma.$transaction(async tx => {
+		const [currentUser, currentCar] = await Promise.all([
+			tx.user.findUnique({
+				where: { id: driverId },
+				select: {
+					id: true, name: true, phone: true, email: true, role: true, avatar: true, accountStatus: true,
+					isOnline: true, driverLicense: true, nationalIdFront: true, nationalIdBack: true,
+				},
+			}),
+			tx.car.findUnique({ where: { driverId }, select: { model: true, plateNumber: true, picture: true, licenseDocument: true, seats: true } }),
+		]);
+		const nextUser = { ...currentUser, ...data };
+		const nextCar = { ...currentCar, ...carData };
+		if (
+			currentUser.accountStatus === 'REJECTED' &&
+			nextUser.driverLicense && nextUser.nationalIdFront && nextUser.nationalIdBack &&
+			nextCar.picture && nextCar.licenseDocument && String(nextCar.model || '').trim() &&
+			String(nextCar.plateNumber || '').trim()
+		) {
+			data.accountStatus = 'PENDING';
+		}
+		const [updatedUser, updatedCar] = await Promise.all([
+			tx.user.update({
+				where: { id: driverId },
+				data,
+				select: {
+					id: true, name: true, phone: true, email: true, role: true, avatar: true, accountStatus: true,
+					isOnline: true, driverLicense: true, nationalIdFront: true, nationalIdBack: true,
+				},
+			}),
+			tx.car.update({ where: { driverId }, data: carData, select: { model: true, plateNumber: true, picture: true, licenseDocument: true, seats: true } }),
+		]);
+		return { user: updatedUser, car: updatedCar };
+	});
+	res.status(200).json({
+		success: true,
+		data: {
+			user: withSignedKycDocuments(user),
+			car: withSignedKycDocuments({ car }).car,
+		},
+	});
 });

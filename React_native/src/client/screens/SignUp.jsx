@@ -68,6 +68,7 @@ const ClientSignUp = ({ navigation }) => {
 		}
 
 		if (!password) errors.password = 'كلمة المرور مطلوبة';
+		else if (password.length < 8) errors.password = 'كلمة السر لازم تكون 8 أحرف على الأقل';
 		if (!confirmPassword) errors.confirmPassword = 'تأكيد كلمة المرور مطلوب';
 		if (password && confirmPassword && password !== confirmPassword) errors.confirmPassword = 'كلمتا السر مش متطابقتين';
 

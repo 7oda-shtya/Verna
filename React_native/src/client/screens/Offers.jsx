@@ -1,5 +1,5 @@
-import React, { useCallback, useEffect, useState } from 'react'
-import { ActivityIndicator, Pressable, RefreshControl, ScrollView, Text, View } from 'react-native'
+import React, { useCallback, useEffect, useRef, useState } from 'react'
+import { ActivityIndicator, Pressable, RefreshControl, ScrollView, Text, TextInput, View } from 'react-native'
 import { useFocusEffect, useIsFocused, useNavigation, useRoute } from '@react-navigation/native'
 import { useDispatch, useSelector } from 'react-redux'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
@@ -23,11 +23,14 @@ const Offers = () => {
 	const { colors } = theme
 	const tripId = route.params?.tripId
 	const trip = useSelector(state => state.trip?.currentTrip)
+	const wasCurrentTrip = useRef(Boolean(tripId && trip?.id === tripId))
 
 	const [offers, setOffers] = useState([])
 	const [loading, setLoading] = useState(true)
 	const [error, setError] = useState('')
 	const [acceptingId, setAcceptingId] = useState(null)
+	const [counterPrices, setCounterPrices] = useState({})
+	const [counteringId, setCounteringId] = useState(null)
 	const [walletIssue, setWalletIssue] = useState(null)
 	const [coupons, setCoupons] = useState([])
 	const [selectedCouponId, setSelectedCouponId] = useState(null)
@@ -38,17 +41,33 @@ const Offers = () => {
 		.map(offer => partyLocations[offer.driver?.id])
 		.filter(Boolean)
 
+	useEffect(() => {
+		if (tripId && trip?.id === tripId) wasCurrentTrip.current = true
+		else if (tripId && wasCurrentTrip.current) navigation.navigate('ClientTabs', { screen: 'Home', params: { tripSuccess: 'طلب الرحلة لم يعد متاحًا.' } })
+	}, [navigation, trip?.id, tripId])
+
 	const loadOffers = useCallback(() => {
 		setLoading(true)
 		setError('')
-		Promise.all([client.get(`/client/trips/${tripId}/offers`), getAvailableCouponsRequest()])
-			.then(([offersResponse, couponsResponse]) => {
+		Promise.all([client.get(`/client/trips/${tripId}/offers`), getAvailableCouponsRequest(), client.get('/client/trips')])
+			.then(([offersResponse, couponsResponse, tripsResponse]) => {
+				const currentTrip = (tripsResponse.data?.data || []).find(item => item.id === tripId)
+				if (!currentTrip || currentTrip.status !== 'PENDING') {
+					navigation.navigate('ClientTabs', { screen: 'Home', params: { tripSuccess: 'طلب الرحلة لم يعد متاحًا.' } })
+					return
+				}
 				setOffers(offersResponse.data?.data || [])
 				setCoupons(couponsResponse.data?.data || [])
 			})
-			.catch(() => setError('تعذر تحميل العروض حاليًا'))
+			.catch(requestError => {
+				const status = requestError.response?.status
+				const offersUrl = `/client/trips/${tripId}/offers`
+				if ([400, 404].includes(status) && requestError.config?.url?.includes(offersUrl)) {
+					navigation.navigate('ClientTabs', { screen: 'Home', params: { tripSuccess: 'طلب الرحلة لم يعد متاحًا.' } })
+				} else setError('تعذر تحميل العروض حاليًا')
+			})
 			.finally(() => setLoading(false))
-	}, [tripId])
+	}, [navigation, tripId])
 
 	useFocusEffect(useCallback(() => { loadOffers() }, [loadOffers]))
 
@@ -58,10 +77,27 @@ const Offers = () => {
 		if (!isFocused || !tripId) return undefined
 		let unsubscribe
 		let cancelled = false
-		on('offer:new', payload => { if (payload?.tripId === tripId) loadOffers() })
-			.then(fn => { if (cancelled) fn(); else unsubscribe = fn })
+		Promise.all([
+			on('offer:new', payload => { if (payload?.tripId === tripId) loadOffers() }),
+			on('offer:updated', payload => { if (payload?.tripId === tripId) loadOffers() }),
+		]).then(fns => { if (cancelled) fns.forEach(fn => fn()); else unsubscribe = () => fns.forEach(fn => fn()) })
 		return () => { cancelled = true; unsubscribe?.() }
 	}, [isFocused, tripId, loadOffers])
+
+	const counterOffer = async offerId => {
+		const price = Number(counterPrices[offerId])
+		if (!Number.isInteger(price) || price <= 0) return setError('أدخل سعرًا صحيحًا أكبر من صفر')
+		try {
+			setCounteringId(offerId)
+			setError('')
+			await client.patch(`/client/offers/${offerId}/counter`, { price })
+			setOffers(current => current.map(offer => offer.id === offerId ? { ...offer, counterPrice: price } : offer))
+		} catch (requestError) {
+			setError(requestError.response?.data?.message || 'تعذر إرسال اقتراح السعر حاليًا')
+		} finally {
+			setCounteringId(null)
+		}
+	}
 
 	const acceptOffer = async (offerId, paymentResolution) => {
 		try {
@@ -137,6 +173,16 @@ const Offers = () => {
 							</View>
 							{offer.timeToReach ? <Text style={{ color: colors.textSecondary, textAlign: 'right' }}>الوصول خلال {offer.timeToReach}</Text> : null}
 							{offer.note ? <Text style={{ color: colors.textSecondary, textAlign: 'right' }}>{offer.note}</Text> : null}
+							{offer.counterPrice != null ? (
+								<Text style={{ color: colors.textSecondary, textAlign: 'right' }}>بانتظار رد السائق على اقتراحك: {offer.counterPrice} ج.م</Text>
+							) : (
+								<View style={{ flexDirection: 'row-reverse', gap: 8 }}>
+									<TextInput value={counterPrices[offer.id] || ''} onChangeText={value => setCounterPrices(current => ({ ...current, [offer.id]: value }))} keyboardType='numeric' placeholder='سعرك المقترح' placeholderTextColor={colors.placeholder} style={{ flex: 1, color: colors.textPrimary, backgroundColor: colors.surfaceElevated, borderRadius: 12, padding: 10, textAlign: 'right' }} />
+									<Pressable disabled={counteringId === offer.id} onPress={() => counterOffer(offer.id)} style={{ justifyContent: 'center', paddingHorizontal: 14, borderRadius: 12, backgroundColor: colors.surfaceElevated, opacity: counteringId === offer.id ? 0.55 : 1 }}>
+										{counteringId === offer.id ? <ActivityIndicator color={colors.primary} /> : <Text style={{ color: colors.primary, fontWeight: '800' }}>تفاوض</Text>}
+									</Pressable>
+								</View>
+							)}
 							{partyLocations[offer.driver?.id] ? <Text style={{ color: colors.success, textAlign: 'right' }}>Live location is being shared</Text> : null}
 							{coupons.length ? (
 								<View style={{ gap: 7, paddingTop: 4 }}>
@@ -156,13 +202,13 @@ const Offers = () => {
 									<Text style={{ color: colors.error, textAlign: 'right', fontSize: 13, lineHeight: 19 }}>
 										رصيدك في المحفظة غير كافٍ ({walletIssue.walletBalance ?? 0} من {walletIssue.price ?? offer.price}).
 									</Text>
-									<Pressable disabled={acceptingId === offer.id} onPress={() => acceptOffer(offer.id, 'CASH')} style={{ minHeight: 44, alignItems: 'center', justifyContent: 'center', borderRadius: 12, backgroundColor: colors.error, opacity: acceptingId === offer.id ? 0.65 : 1 }}>
+									<Pressable disabled={acceptingId === offer.id || offer.counterPrice != null} onPress={() => acceptOffer(offer.id, 'CASH')} style={{ minHeight: 44, alignItems: 'center', justifyContent: 'center', borderRadius: 12, backgroundColor: colors.error, opacity: acceptingId === offer.id || offer.counterPrice != null ? 0.65 : 1 }}>
 										{acceptingId === offer.id ? <ActivityIndicator color='#FFFFFF' /> : <Text style={{ color: '#FFFFFF', fontWeight: '800' }}>ادفع نقدًا بدلًا من ذلك</Text>}
 									</Pressable>
 									<Pressable disabled={acceptingId === offer.id} onPress={() => setWalletIssue(null)}><Text style={{ color: colors.textMuted, textAlign: 'center' }}>رجوع</Text></Pressable>
 								</View>
 							) : (
-								<Pressable disabled={acceptingId === offer.id} onPress={() => acceptOffer(offer.id)} style={{ minHeight: 48, alignItems: 'center', justifyContent: 'center', borderRadius: 14, backgroundColor: colors.primary, opacity: acceptingId === offer.id ? 0.55 : 1 }}>
+								<Pressable disabled={acceptingId === offer.id || offer.counterPrice != null} onPress={() => acceptOffer(offer.id)} style={{ minHeight: 48, alignItems: 'center', justifyContent: 'center', borderRadius: 14, backgroundColor: colors.primary, opacity: acceptingId === offer.id || offer.counterPrice != null ? 0.55 : 1 }}>
 									{acceptingId === offer.id ? <ActivityIndicator color={colors.onPrimary} /> : <Text style={{ color: colors.onPrimary, fontWeight: '800' }}>قبول العرض</Text>}
 								</Pressable>
 							)}

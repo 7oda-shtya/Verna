@@ -2,12 +2,8 @@ import { createAsyncThunk, createSlice } from '@reduxjs/toolkit';
 import * as SecureStore from 'expo-secure-store';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { getMeRequest, loginRequest, registerRequest, updateProfileRequest } from '../../../api/auth.api';
-import { updateKycRequest } from '../../../api/driver.api';
-// Fixed: this was missing one `../` — from src/redux/slices/driver/, reaching
-// src/shared/utils/driverKyc.js needs three levels up (driver -> slices -> redux -> src),
-// not two. The two-dot version resolved to a nonexistent src/redux/shared/... path.
-import { isDriverKycComplete } from '../../../shared/utils/driverKyc';
-
+import { toggleDriverStatusRequest, updateKycRequest } from '../../../api/driver.api';
+import { removePushTokenRequest } from '../../../api/devices.api';
 const fallbackError = 'حدث خطأ، حاول مرة أخرى';
 
 const errorMessage = error => error.response?.data?.message || (!error.response ? 'تعذر الاتصال بالخادم' : fallbackError);
@@ -31,6 +27,7 @@ const normalizeDriverUser = (raw) => {
     nationalIdFront: raw.nationalIdFront ?? null,
     nationalIdBack: raw.nationalIdBack ?? null,
     isDriverPendingReview: raw.role === 'DRIVER' && raw.accountStatus === 'PENDING',
+    isDriverRejected: raw.role === 'DRIVER' && raw.accountStatus === 'REJECTED',
     isBanned: raw.accountStatus === 'BANNED' || Boolean(raw.isBanned),
   };
 };
@@ -72,10 +69,15 @@ export const restoreSession = createAsyncThunk('auth/restoreSession', async (_, 
 });
 
 export const logout = createAsyncThunk('auth/logout', async () => {
+  try { await toggleDriverStatusRequest(false); } catch {}
+  try { await removePushTokenRequest(); } catch (error) { console.warn('تعذر حذف رمز إشعارات الجهاز:', error); }
+  const { disconnectSocket } = await import('../../../client/services/socket.service');
+  disconnectSocket();
   await SecureStore.deleteItemAsync('authToken');
   await AsyncStorage.removeItem('tripDraft');
 });
 
+/** @type {import('@reduxjs/toolkit').AsyncThunk<any, any, { rejectValue: string }>} */
 export const updateKyc = createAsyncThunk('auth/updateKyc', async (data, { rejectWithValue }) => {
   try {
     const formData = data instanceof FormData ? data : new FormData();
@@ -95,6 +97,7 @@ export const updateKyc = createAsyncThunk('auth/updateKyc', async (data, { rejec
 });
 
 // New: drivers previously had no way to edit their own name/email/avatar at all.
+/** @type {import('@reduxjs/toolkit').AsyncThunk<any, FormData, { rejectValue: { message: string, field: string | null } }>} */
 export const updateProfile = createAsyncThunk('auth/updateProfile', async (formData, { rejectWithValue }) => {
   try {
     const response = await updateProfileRequest(formData);
@@ -107,7 +110,7 @@ export const updateProfile = createAsyncThunk('auth/updateProfile', async (formD
 const initialState = {
   token: null, isAuthenticated: false, loading: false, error: null, sessionChecked: false,
   id: null, name: null, phone: null, email: null, role: null, avatar: null, wallet: 0,
-  username: null, avgRating: null, accountStatus: null, isDriverPendingReview: false,
+  username: null, avgRating: null, accountStatus: null, isDriverPendingReview: false, isDriverRejected: false,
   isPhoneVerified: false, referralCode: null, createdAt: null, car: null, driverLicense: null,
   nationalIdFront: null, nationalIdBack: null, isOnline: false,
   reputationScore: 100, reputationLabel: 'سمعة ممتازة', reputationUpdatedAt: null,

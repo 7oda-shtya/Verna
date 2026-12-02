@@ -54,3 +54,11 @@ Join our community of developers creating universal apps.
 
 - [Expo on GitHub](https://github.com/expo/expo): View our open source platform and contribute.
 - [Discord community](https://chat.expo.dev): Chat with Expo users and ask questions.
+
+## Manual client trip tracking check
+
+1. Sign in on a client device and an approved driver device, create a trip, and accept it from the driver.
+2. Verify the client sees the booked trip and can leave and re-enter tracking with **تتبع الرحلة**.
+3. Start the trip from the driver device; verify the client updates to started and shows the live driver location.
+4. End the trip from the driver device; verify the client sees the completed state, the required rating prompt appears, and location sharing stops after rating.
+5. Repeat with the driver cancelling a booked trip; verify the client sees the cancellation alert and returns Home with a fresh pending trip state.

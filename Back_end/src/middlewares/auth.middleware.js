@@ -10,7 +10,12 @@ export const authenticate = catchAsync(async (req, res, next) => {
   }
 
   const token = authHeader.split(" ")[1];
-  const decoded = jwt.verify(token, process.env.JWT_SECRET);
+  let decoded;
+  try {
+    decoded = jwt.verify(token, process.env.JWT_SECRET);
+  } catch {
+    throw new ApiError(401, "التوكن غير صالح أو منتهي");
+  }
 
   const user = await prisma.user.findUnique({
     where: { id: decoded.userId },
@@ -35,6 +40,7 @@ export const authenticate = catchAsync(async (req, res, next) => {
   });
 
   if (!user) throw new ApiError(401, "اليوزر مش موجود");
+  if (user.accountStatus === 'BANNED') throw new ApiError(403, 'تم إيقاف هذا الحساب');
 
   req.user = user;
   next();

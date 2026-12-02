@@ -6,9 +6,13 @@ import { Ionicons } from '@expo/vector-icons';
 import { useDispatch, useSelector } from 'react-redux';
 import NeonStreaks from '../components/NeonStreaks';
 import AuthBackdrop from '../components/AuthBackdrop';
-import { login, clearAuthError } from '../../redux/slices/client/authSlice';
 import { useTheme } from '../../theme/useTheme';
 import { useFocusEffect } from '@react-navigation/native';
+
+const authActions = process.env.APP_VARIANT === 'driver'
+	? require('../../redux/slices/driver/authSlice')
+	: require('../../redux/slices/client/authSlice');
+const { login, clearAuthError } = authActions;
 
 if (Platform.OS === 'android' && UIManager.setLayoutAnimationEnabledExperimental) {
 	UIManager.setLayoutAnimationEnabledExperimental(true);
@@ -38,7 +42,6 @@ export default function Login({ navigation, route }) {
 		phoneEmpty: 'ادخل رقم الهاتف أو اسم المستخدم',
 		phoneLength: 'رقم الهاتف يجب أن يكون 10 أرقام',
 		passwordEmpty: 'ادخل كلمة المرور',
-		passwordLength: 'الباسورد يجب أن يكون 6 حروف على الأقل',
 	};
 
 	const [shiftAnim] = useState(() => new Animated.Value(0));
@@ -89,9 +92,6 @@ export default function Login({ navigation, route }) {
 
 		if (!password) {
 			passwordErr = errorTemplates.passwordEmpty;
-			valid = false;
-		} else if (password.length < 6) {
-			passwordErr = errorTemplates.passwordLength;
 			valid = false;
 		}
 

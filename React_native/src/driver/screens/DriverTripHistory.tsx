@@ -68,6 +68,7 @@ export default function DriverTripHistory({ navigation }: any) {
   const [filtersVisible, setFiltersVisible] = useState(false);
   const [period, setPeriod] = useState('ALL');
   const [sort, setSort] = useState('RECENT');
+  const [now, setNow] = useState<number | null>(null);
 
   const load = useCallback(async ({ silent = false } = {}) => {
     if (!silent) setLoading(true);
@@ -83,7 +84,14 @@ export default function DriverTripHistory({ navigation }: any) {
     }
   }, []);
 
-  useEffect(() => { load(); }, [load]);
+  useEffect(() => {
+    const nowTimer = setTimeout(() => setNow(Date.now()), 0);
+    const loadTimer = setTimeout(() => load(), 0);
+    return () => {
+      clearTimeout(nowTimer);
+      clearTimeout(loadTimer);
+    };
+  }, [load]);
 
   const refresh = () => {
     setRefreshing(true);
@@ -91,12 +99,12 @@ export default function DriverTripHistory({ navigation }: any) {
   };
 
   const filteredSortedTrips = useMemo(() => {
-    const now = Date.now();
     const weekMs = 7 * 24 * 60 * 60 * 1000;
     const monthMs = 30 * 24 * 60 * 60 * 1000;
 
     const filtered = trips.filter(trip => {
       if (period === 'ALL') return true;
+      if (now === null) return false;
       const date = new Date(trip.completedAt || trip.createdAt).getTime();
       if (Number.isNaN(date)) return false;
       if (period === 'LAST_WEEK') return now - date <= weekMs;
@@ -109,7 +117,7 @@ export default function DriverTripHistory({ navigation }: any) {
     else if (sort === 'DISTANCE_DESC') sorted.sort((a, b) => tripDistanceKm(b) - tripDistanceKm(a));
     else sorted.sort((a, b) => new Date(b.completedAt || b.createdAt).getTime() - new Date(a.completedAt || a.createdAt).getTime());
     return sorted;
-  }, [trips, period, sort]);
+  }, [trips, period, sort, now]);
 
   const renderTrip = ({ item: trip }: any) => {
     const distanceKm = tripDistanceKm(trip);

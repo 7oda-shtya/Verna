@@ -23,6 +23,8 @@ const Section = ({ title, icon, children, theme, tourId, tourStepId }) => {
 
 export default function TripBookingDetails({
 	route,
+	minimumScheduledTime,
+	maximumScheduledTime,
 	timing,
 	onTimingChange,
 	scheduledTime,
@@ -51,7 +53,6 @@ export default function TripBookingDetails({
 	const estimatedPrice = estimateTripPrice(route?.distanceKm, vehicleCategory);
 	const walletInsufficient = paymentMethod === 'wallet' && wallet < estimatedPrice;
 	const now = new Date();
-	const maximumTime = new Date(now.getTime() + 12 * 60 * 60 * 1000);
 	const selectedTime = scheduledTime instanceof Date && !Number.isNaN(scheduledTime.getTime()) ? scheduledTime : null;
 	const formattedTime = selectedTime?.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: true });
 
@@ -64,13 +65,11 @@ export default function TripBookingDetails({
 	const confirmTime = date => {
 		setTimePickerVisible(false);
 		const selectionNow = new Date();
-		selectionNow.setSeconds(0, 0);
-		const selectionMaximum = new Date(selectionNow.getTime() + 12 * 60 * 60 * 1000);
 		const normalizedDate = new Date(date);
 		normalizedDate.setSeconds(0, 0);
 		if (normalizedDate < selectionNow) normalizedDate.setDate(normalizedDate.getDate() + 1);
-		if (normalizedDate < selectionNow || normalizedDate > selectionMaximum) {
-			setTimePickerError('اختار وقتًا من الآن وحتى 12 ساعة قادمة فقط.');
+		if (normalizedDate < minimumScheduledTime || normalizedDate > maximumScheduledTime) {
+			setTimePickerError('اختار موعدًا بعد 45 دقيقة من الآن على الأقل وحتى 12 ساعة قادمة، أو اختار «أقرب وقت».');
 			return;
 		}
 		setTimePickerError('');
@@ -152,8 +151,8 @@ export default function TripBookingDetails({
 						isVisible={timePickerVisible}
 						mode='time'
 						date={selectedTime || now}
-						minimumDate={now}
-						maximumDate={maximumTime}
+						minimumDate={minimumScheduledTime}
+						maximumDate={maximumScheduledTime}
 						onConfirm={confirmTime}
 						onCancel={cancelTimeSelection}
 						confirmTextIOS='تأكيد'

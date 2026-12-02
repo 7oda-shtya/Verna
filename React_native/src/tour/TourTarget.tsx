@@ -1,25 +1,26 @@
-import React, { isValidElement, cloneElement, useCallback, useEffect, useRef } from 'react';
-import { View, type LayoutChangeEvent, type ViewStyle } from 'react-native';
+import React, { cloneElement, isValidElement, useCallback, useEffect } from 'react';
+import { UIManager, View, type LayoutChangeEvent, type PressableProps, type ViewProps, type ViewStyle } from 'react-native';
 import type { TourId } from './tourConstants';
 import { useTour } from './TourContext';
 
 type TourTargetProps = {
 	tourId: TourId;
 	targetId: string;
-	children: React.ReactElement;
+	children: React.ReactElement<TourTargetChildProps>;
 	asChild?: boolean;
 	style?: ViewStyle;
 };
 
+type TourTargetChildProps = Pick<ViewProps, 'onLayout' | 'collapsable'> & {
+	style?: ViewProps['style'] | PressableProps['style'];
+};
+
 export const useTourTarget = (tourId: TourId, targetId: string) => {
-	const ref = useRef<View | null>(null);
 	const { registerTarget, unregisterTarget } = useTour();
 
-	const measure = useCallback(() => {
-		const node = ref.current;
-		if (!node) return;
+	const measure = useCallback((target: number) => {
 		requestAnimationFrame(() => {
-			node.measureInWindow((x, y, width, height) => {
+			UIManager.measureInWindow(target, (x, y, width, height) => {
 				if (width > 0 && height > 0) {
 					registerTarget(tourId, targetId, { x, y, width, height });
 				}
@@ -28,45 +29,36 @@ export const useTourTarget = (tourId: TourId, targetId: string) => {
 	}, [registerTarget, targetId, tourId]);
 
 	useEffect(() => {
-		measure();
 		return () => unregisterTarget(tourId, targetId);
-	}, [measure, targetId, tourId, unregisterTarget]);
+	}, [targetId, tourId, unregisterTarget]);
 
-	const onLayout = useCallback((_event: LayoutChangeEvent) => {
-		measure();
+	const onLayout = useCallback((event: LayoutChangeEvent) => {
+		const target = Number(event.target);
+		if (Number.isFinite(target)) measure(target);
 	}, [measure]);
 
-	return { ref, onLayout };
-};
-
-const mergeRefs = (...refs: Array<React.Ref<any> | undefined>) => (instance: any) => {
-	refs.forEach(ref => {
-		if (!ref) return;
-		if (typeof ref === 'function') {
-			ref(instance);
-			return;
-		}
-		(ref as React.MutableRefObject<any>).current = instance;
-	});
+	return { onLayout };
 };
 
 export const TourTarget = ({ tourId, targetId, children, asChild = false, style }: TourTargetProps) => {
-	const { ref, onLayout } = useTourTarget(tourId, targetId);
+	const { onLayout } = useTourTarget(tourId, targetId);
 
 	if (asChild && isValidElement(children)) {
+		const childStyle = children.props.style;
 		return cloneElement(children, {
-			ref: mergeRefs((children as any).ref, ref),
 			onLayout: (event: LayoutChangeEvent) => {
-				children.props?.onLayout?.(event);
+				children.props.onLayout?.(event);
 				onLayout(event);
 			},
 			collapsable: false,
-			style: [children.props.style, style],
+			style: typeof childStyle === 'function'
+				? state => [childStyle(state), style]
+				: [childStyle, style],
 		});
 	}
 
 	return (
-		<View ref={ref} collapsable={false} onLayout={onLayout} style={style}>
+		<View collapsable={false} onLayout={onLayout} style={style}>
 			{children}
 		</View>
 	);

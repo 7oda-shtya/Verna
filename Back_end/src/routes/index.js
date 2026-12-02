@@ -14,10 +14,12 @@ import deviceRoutes from './shared/device.routes.js';
 import otpRoutes from './shared/otp.routes.js';
 import walletRoutes from './shared/wallet.routes.js';
 import webhookRoutes from './webhooks.routes.js';
+import adminAuthRoutes from './admin/auth.routes.js';
 
 const router = Router();
 router.use('/driver', driverRoutes);
 router.use('/client', clientRoutes);
+router.use('/admin/auth', adminAuthRoutes);
 router.use('/admin', authenticate, requireRole('ADMIN'), adminRoutes);
 router.use('/shared', sharedRoutes);
 router.use('/routing', authenticate, routingRoutes);

@@ -3,7 +3,7 @@ import { ActivityIndicator, Image, Pressable, RefreshControl, ScrollView, Text, 
 // Header now provides the top safe-area inset itself, so the root is a plain View
 // (matches DriverHome.tsx/MyOffers.tsx — no more separate SafeAreaView here).
 import { useFocusEffect } from '@react-navigation/native';
-import { useDispatch, useSelector } from 'react-redux';
+import { useSelector } from 'react-redux';
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '../../theme/useTheme';
 import { getDriverEarningsRequest, getDriverHistoryRequest } from '../../api/driver.api';
@@ -20,10 +20,10 @@ const formatDate = (value: string) => {
 };
 
 export default function DriverProfile({ navigation }: any) {
-  const dispatch = useDispatch<any>();
   const { theme } = useTheme();
   const { colors } = theme;
   const user = useSelector((state: any) => state.auth);
+  const isPendingReview = user.accountStatus === 'PENDING';
   const reputation = getStoredReputation(user);
 
   const [reputationDetailsVisible, setReputationDetailsVisible] = useState(false);
@@ -34,6 +34,12 @@ export default function DriverProfile({ navigation }: any) {
   const [error, setError] = useState('');
 
   const load = useCallback(async ({ silent = false } = {}) => {
+    if (isPendingReview) {
+      setLoading(false);
+      setRefreshing(false);
+      setError('');
+      return;
+    }
     if (!silent) setLoading(true);
     setError('');
     try {
@@ -46,7 +52,7 @@ export default function DriverProfile({ navigation }: any) {
       setLoading(false);
       setRefreshing(false);
     }
-  }, []);
+  }, [isPendingReview]);
 
   useFocusEffect(useCallback(() => { load({ silent: true }); }, [load]));
 

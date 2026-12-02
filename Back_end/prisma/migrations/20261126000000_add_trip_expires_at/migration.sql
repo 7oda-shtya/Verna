@@ -1,0 +1,1 @@
+ALTER TABLE "Trip" ADD COLUMN "expiresAt" TIMESTAMP(3);

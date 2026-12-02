@@ -9,6 +9,8 @@ import whatsappRoutes from './routes/whatsapp.routes.js';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const app = express();
 
+app.set('trust proxy', 1);
+
 // CORS configuration matching Socket.IO configuration
 const corsOptions = {
   origin: process.env.CLIENT_ORIGIN?.split(',').map(value => value.trim()) || '*',

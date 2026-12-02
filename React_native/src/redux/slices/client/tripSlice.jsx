@@ -59,15 +59,8 @@ const initialState = {
   namedAreas: [
     // { id, lat, lng, radiusM: 20, name, suggestions: [{ name, at }] }
   ],
-  offers: [
-    { id: 'o_1', driverId: 'd_50', driverName: 'أحمد منصور', price: 50, rate: 4.8, car: 'فيرنا فيراني', timeToReach: '4 دقائق', startTime: '3:05 PM' },
-    { id: 'o_2', driverId: 'd_62', driverName: 'إسلام علوان', price: 55, rate: 4.9, car: 'لانوس بيضاء', timeToReach: '6 دقائق', startTime: '3:15 PM' },
-  ],
-  history: [
-    { id: 'trip_098', clientId: 'a_01', startPin: { name: 'ميدان رمسيس', lat: 30.0444, lng: 31.2357 }, endPin: { name: 'مدينة نصر', lat: 30.1211, lng: 31.3452 }, waypoints: [], driverName: 'أحمد منصور', car: 'فيرنا فيراني', price: 45, date: '2024-06-12', time: '3:30 PM', status: 'completed' },
-    { id: 'trip_095', clientId: 'a_01', startPin: { name: 'المعادي', lat: 29.9561, lng: 31.22 }, endPin: { name: 'وسط البلد', lat: 30.0611, lng: 31.2446 }, waypoints: [], driverName: 'إسلام علوان', car: 'لانوس بيضاء', price: 38, date: '2024-06-09', time: '11:10 AM', status: 'completed' },
-    { id: 'trip_090', clientId: 'a_01', startPin: { name: 'الدقي', lat: 30.0794, lng: 31.1997 }, endPin: { name: 'مدينة نصر', lat: 30.1211, lng: 31.3452 }, waypoints: [], driverName: 'محمود سعيد', car: 'تويوتا كورولا', price: 0, date: '2024-06-02', time: '8:00 PM', status: 'cancelled' },
-  ],
+  offers: [],
+  history: [],
 };
 
 // tripSlice يجمع reducers التي تستقبل action.payload من dispatch في الواجهة وتحدث حالة الرحلة.
@@ -189,6 +182,7 @@ const tripSlice = createSlice({
       if (!trip) return;
       state.currentTrip = {
         ...emptyTrip(),
+        ...trip,
         id: trip.id,
         clientId: trip.clientId,
         driverId: trip.driverId,

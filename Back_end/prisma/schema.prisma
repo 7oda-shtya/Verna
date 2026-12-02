@@ -57,6 +57,7 @@ enum SuggestionStatus {
 enum AccountStatus {
   PENDING
   ACTIVE
+  REJECTED
   BANNED
 }
 
@@ -103,7 +104,7 @@ model User {
   createdAt       DateTime       @default(now())
   accountStatus   AccountStatus? @default(ACTIVE)
   isPhoneVerified Boolean        @default(false)
-  isOnline        Boolean        @default(true)
+  isOnline        Boolean        @default(false)
 
   reputationScore                Int?                @default(100)
   reputationLabel                String              @default("سمعة ممتازة")
@@ -154,7 +155,8 @@ model OtpCode {
   id         String     @id @default(uuid())
   phone      String
   role       Role
-  code       String
+  codeHash   String
+  attempts   Int        @default(0)
   purpose    OtpPurpose
   expiresAt  DateTime
   verifiedAt DateTime?
@@ -216,6 +218,7 @@ model Trip {
   ridersCount         Int        @default(1)
   customerNote        String?
   scheduledTime       DateTime?
+  expiresAt           DateTime?
   pickupDistanceM     Float?
   farFromPickupNote   String?
   createdAt           DateTime   @default(now())
@@ -279,6 +282,8 @@ model WithdrawalRequest {
   userId             String
   user               User             @relation(fields: [userId], references: [id], onDelete: Cascade)
   amount             Int
+  reserved           Boolean          @default(false)
+  reservedAmount     Int              @default(0)
   status             RequestStatus    @default(PENDING)
   method             WithdrawalMethod
   destinationDetails String
@@ -289,6 +294,17 @@ model WithdrawalRequest {
 
   @@index([userId, status])
   @@index([status, createdAt])
+}
+
+model WithdrawalReservationShortfall {
+  id                 String   @id
+  withdrawalRequestId String  @unique
+  userId             String
+  requestedAmount    Int
+  availableBalance   Int
+  createdAt          DateTime @default(now())
+
+  @@index([userId, createdAt])
 }
 
 model WithdrawalFeeConfig {
@@ -340,11 +356,13 @@ model Offer {
   driverId    String
   driver      User        @relation(fields: [driverId], references: [id])
   price       Int
+  counterPrice Int?
   note        String?
   rate        Float?
   timeToReach String?
   startTime   String?
   status      OfferStatus @default(PENDING)
+  createdAt   DateTime    @default(now())
 }
 
 model Rate {

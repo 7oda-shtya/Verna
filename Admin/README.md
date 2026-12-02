@@ -1,5 +1,42 @@
 # Getting Started with Create React App
 
+## Admin dashboard
+
+Configure `REACT_APP_API_URL` to the backend API base (including `/api`), then sign in with an existing user whose role is `ADMIN` at `POST /api/admin/auth/login`. The dashboard provides pending-driver reviews, wallet request decisions, report review, suggested-location review, special coupon issuance, recharge settings, and withdrawal fee configuration.
+
+If the admin UI is unavailable, the pending-driver endpoints can be used directly:
+
+```powershell
+$login = Invoke-RestMethod -Method Post -Uri "$env:API_URL/admin/auth/login" -ContentType "application/json" -Body (@{ phone = $env:ADMIN_PHONE; password = $env:ADMIN_PASSWORD } | ConvertTo-Json)
+$token = $login.data.token
+Invoke-RestMethod -Method Get -Uri "$env:API_URL/admin/drivers/pending" -Headers @{ Authorization = "Bearer $token" }
+Invoke-RestMethod -Method Patch -Uri "$env:API_URL/admin/drivers/$env:DRIVER_ID/review" -Headers @{ Authorization = "Bearer $token" } -ContentType "application/json" -Body '{"decision":"ACTIVE"}'
+```
+
+For emergency manual approval only, first verify all KYC documents in the `Car` and `User` records, then run:
+
+```sql
+UPDATE "User"
+SET "accountStatus" = 'ACTIVE', "isOnline" = false
+WHERE "id" = '<driver-id>' AND "role" = 'DRIVER' AND "accountStatus" = 'PENDING';
+```
+
+Legacy pending withdrawals with insufficient reserved balance are recorded for manual review by the `20261201003000_reserve_legacy_withdrawals` migration:
+
+If the previous reservation build (which reserved funds when a withdrawal was requested but did not yet have the `reserved` column) was deployed, run this pre-step before `prisma migrate deploy`. Replace `<deploy timestamp>` with that build's deployment timestamp:
+
+```sql
+UPDATE "WithdrawalRequest"
+SET reserved=true, "reservedAmount"=amount
+WHERE status='PENDING' AND "createdAt" >= '<deploy timestamp>';
+```
+
+```sql
+SELECT "userId", "withdrawalRequestId", "requestedAmount", "availableBalance", "createdAt"
+FROM "WithdrawalReservationShortfall"
+ORDER BY "createdAt", "userId";
+```
+
 This project was bootstrapped with [Create React App](https://github.com/facebook/create-react-app).
 
 ## Available Scripts

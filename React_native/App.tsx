@@ -5,12 +5,15 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { Provider, useDispatch, useSelector } from 'react-redux';
 import store from './src/redux/store';
 import RootNavigator from './src/navigation/RootNavigator';
-import { restoreSession } from './src/redux/slices/client/authSlice';
 import { loadTheme } from './src/redux/slices/client/themeSlice';
 import usePushNotifications from './src/client/hooks/usePushNotifications';
 import SplashAnimation from './src/shared/components/SplashAnimation';
 import { TourBootstrap, TourOverlay, TourProvider } from './src/tour';
 import * as SplashScreen from 'expo-splash-screen';
+
+const restoreSession = process.env.APP_VARIANT === 'driver'
+	? require('./src/redux/slices/driver/authSlice').restoreSession
+	: require('./src/redux/slices/client/authSlice').restoreSession;
 
 SplashScreen.preventAutoHideAsync();
 

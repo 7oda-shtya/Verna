@@ -62,6 +62,9 @@ export default function WalletRequests({ navigation }) {
     ].sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt)),
     [requests, withdrawals],
   );
+  const pendingReservedAmount = withdrawals
+    .filter(request => request.status === 'PENDING' && request.reserved)
+    .reduce((total, request) => total + (request.reservedAmount ?? request.amount), 0);
 
   const submit = async () => {
     const numericAmount = Number(amount);
@@ -131,6 +134,10 @@ export default function WalletRequests({ navigation }) {
             <View style={{ ...theme.components.card, padding: 18 }}>
               <Text style={{ color: colors.textSecondary, textAlign: 'center' }}>الرصيد الحالي</Text>
               <Text style={{ color: colors.warning, textAlign: 'center', fontSize: 28, fontWeight: '800', marginTop: 6 }}>{wallet} جنيه</Text>
+            </View>
+            <View style={{ ...theme.components.card, padding: 14 }}>
+              <Text style={{ color: colors.textSecondary, textAlign: 'center' }}>مبلغ السحب المحجوز قيد المراجعة</Text>
+              <Text style={{ color: colors.warning, textAlign: 'center', fontSize: 20, fontWeight: '800', marginTop: 4 }}>{pendingReservedAmount} جنيه</Text>
             </View>
             <TextInput value={amount} onChangeText={value => setAmount(value.replace(/\D/g, ''))} keyboardType='number-pad' placeholder='المبلغ' placeholderTextColor={colors.placeholder} style={{ ...theme.components.input, color: colors.textPrimary, height: 54, textAlign: 'right' }} />
             <TextInput value={proof} onChangeText={setProof} placeholder='رقم مرجع Vodafone Cash أو التحويل البنكي' placeholderTextColor={colors.placeholder} style={{ ...theme.components.input, color: colors.textPrimary, minHeight: 54, textAlign: 'right' }} />

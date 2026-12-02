@@ -3,6 +3,7 @@ import { createServer } from 'http';
 import app from './src/app.js';
 import { initializeSocket } from './src/socket/index.js';
 import { initializeWhatsApp } from './src/services/whatsappService.js';
+import { rehydrateTripTimers } from './src/services/tripLifecycle.service.js';
 import './src/jobs/weeklyLeaderboard.job.js';
 import './src/jobs/weeklyReputation.job.js';
 import './src/jobs/tripExpiration.job.js';
@@ -15,4 +16,5 @@ initializeWhatsApp().catch(error => console.error('تعذر بدء خدمة What
 
 httpServer.listen(PORT, () => {
   console.log(`Server is running on port ${PORT}`);
+  rehydrateTripTimers().catch(error => console.error('تعذر إعادة تحميل مؤقتات الرحلات:', error));
 });

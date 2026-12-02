@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { View, useWindowDimensions, StyleSheet } from 'react-native';
 import Animated, {
   useSharedValue,
@@ -58,7 +58,7 @@ const SplashAnimation = ({ ready, onFinished }) => {
   const [showDetails, setShowDetails] = useState(false);
   const [showLogo, setShowLogo] = useState(false);
   const [sequenceDone, setSequenceDone] = useState(false);
-  const [fadingOut, setFadingOut] = useState(false);
+  const fadeStarted = useRef(false);
 
   const leftProgress = useSharedValue(0);
   const rightProgress = useSharedValue(0);
@@ -140,8 +140,8 @@ const SplashAnimation = ({ ready, onFinished }) => {
   }, []);
 
   useEffect(() => {
-    if (ready && sequenceDone && !fadingOut) {
-      setFadingOut(true);
+    if (ready && sequenceDone && !fadeStarted.current) {
+      fadeStarted.current = true;
       overlayOpacity.value = withDelay(
         300,
         withTiming(0, { duration: 400, easing: Easing.inOut(Easing.quad) }, finished => {
@@ -149,7 +149,7 @@ const SplashAnimation = ({ ready, onFinished }) => {
         }),
       );
     }
-  }, [ready, sequenceDone, fadingOut]);
+  }, [ready, sequenceDone, onFinished, overlayOpacity]);
 
   // السهم الشمال: من تحت-يمين برّه الشاشة -> فوق-شمال برّه الشاشة -> مكانه النهائي
   const leftStyle = useAnimatedStyle(() => {
@@ -215,7 +215,7 @@ const SplashAnimation = ({ ready, onFinished }) => {
   return (
     <Animated.View
       style={[StyleSheet.absoluteFill, styles.container, overlayStyle]}
-      pointerEvents={fadingOut ? 'none' : 'auto'}>
+      pointerEvents={ready && sequenceDone ? 'none' : 'auto'}>
       <View style={styles.iconWrap}>
         {showDetails && (
           <Animated.View

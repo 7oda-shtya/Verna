@@ -76,13 +76,14 @@ export function KycDocumentsForm({ onSaved, onSkip }: { onSaved?: () => void; on
   const [pendingAssets, setPendingAssets] = useState<Record<string, any>>({});
   const [model, setModel] = useState(user.car?.model || '');
   const [plateNumber, setPlateNumber] = useState(user.car?.plateNumber || '');
+  const [seats, setSeats] = useState(String(user.car?.seats || 4));
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
 
   const hasChanges = useMemo(
-    () => Object.keys(pendingAssets).length > 0 || model.trim() !== (user.car?.model || '') || plateNumber.trim() !== (user.car?.plateNumber || ''),
-    [pendingAssets, model, plateNumber, user.car],
+    () => Object.keys(pendingAssets).length > 0 || model.trim() !== (user.car?.model || '') || plateNumber.trim() !== (user.car?.plateNumber || '') || seats !== String(user.car?.seats || 4),
+    [pendingAssets, model, plateNumber, seats, user.car],
   );
 
   const pickDocument = async (key: string) => {
@@ -100,12 +101,17 @@ export function KycDocumentsForm({ onSaved, onSkip }: { onSaved?: () => void; on
 
   const submit = async () => {
     if (!hasChanges || submitting) return;
+    if (!/^[1-8]$/.test(seats)) {
+      setError('عدد المقاعد لازم يكون من 1 إلى 8');
+      return;
+    }
     try {
       setSubmitting(true);
       setError('');
       const payload: Record<string, any> = { ...pendingAssets };
       if (model.trim() !== (user.car?.model || '')) payload.model = model.trim();
       if (plateNumber.trim() !== (user.car?.plateNumber || '')) payload.plateNumber = plateNumber.trim();
+      if (seats !== String(user.car?.seats || 4)) payload.seats = Number(seats);
       await dispatch(updateKyc(payload)).unwrap();
       setPendingAssets({});
       setSuccess('تم حفظ بياناتك بنجاح');
@@ -136,6 +142,14 @@ export function KycDocumentsForm({ onSaved, onSkip }: { onSaved?: () => void; on
           onChangeText={setPlateNumber}
           placeholder='رقم اللوحة'
           placeholderTextColor={colors.placeholder}
+          style={{ ...theme.components.input, paddingVertical: 12, textAlign: 'right' }}
+        />
+        <TextInput
+          value={seats}
+          onChangeText={value => setSeats(value.replace(/\D/g, '').slice(0, 1))}
+          placeholder='عدد المقاعد (1–8)'
+          placeholderTextColor={colors.placeholder}
+          keyboardType='number-pad'
           style={{ ...theme.components.input, paddingVertical: 12, textAlign: 'right' }}
         />
       </View>

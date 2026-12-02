@@ -8,18 +8,18 @@ import { useTheme } from '../../theme/useTheme'
 const DriverNotifications = () => {
 	const { theme } = useTheme()
 	const { colors, shadows: elevation } = theme
-	const [notifications, setNotifications] = useState([])
+	const [notifications, setNotifications] = useState<any[]>([])
 	const [loading, setLoading] = useState(true)
 	const [refreshing, setRefreshing] = useState(false)
 	const [error, setError] = useState('')
-	const [markingAsRead, setMarkingAsRead] = useState(null)
+	const [markingAsRead, setMarkingAsRead] = useState<string | null>(null)
 
-	const loadNotifications = useCallback(async ({ refresh = false } = {}) => {
+	const loadNotifications = useCallback(async ({ refresh = false }: { refresh?: boolean } = {}) => {
 		try {
 			if (refresh) setRefreshing(true)
 			else setLoading(true)
 			setError('')
-			const response = await client.get('/notifications')
+			const response = await client.get('/shared/notifications')
 			setNotifications(response.data?.data?.notifications ?? [])
 		} catch (err) {
 			setError('تعذر تحميل الإخطارات. حاول مرة أخرى.')
@@ -31,13 +31,14 @@ const DriverNotifications = () => {
 	}, [])
 
 	useEffect(() => {
-		loadNotifications()
+		const timer = setTimeout(loadNotifications, 0)
+		return () => clearTimeout(timer)
 	}, [loadNotifications])
 
-	const handleMarkAsRead = useCallback(async (notificationId) => {
+	const handleMarkAsRead = useCallback(async (notificationId: string) => {
 		setMarkingAsRead(notificationId)
 		try {
-			await client.patch(`/notifications/${notificationId}/read`)
+			await client.patch(`/shared/notifications/${notificationId}/read`)
 			setNotifications(prev =>
 				prev.map(n => n.id === notificationId ? { ...n, read: true } : n)
 			)
@@ -50,23 +51,23 @@ const DriverNotifications = () => {
 
 	const handleMarkAllAsRead = useCallback(async () => {
 		try {
-			await client.patch('/notifications/mark-all-read')
+			await client.patch('/shared/notifications/mark-all-read')
 			setNotifications(prev => prev.map(n => ({ ...n, read: true })))
 		} catch (err) {
 			console.error('Failed to mark all as read:', err)
 		}
 	}, [])
 
-	const handleDelete = useCallback(async (notificationId) => {
+	const handleDelete = useCallback(async (notificationId: string) => {
 		try {
-			await client.delete(`/notifications/${notificationId}`)
+			await client.delete(`/shared/notifications/${notificationId}`)
 			setNotifications(prev => prev.filter(n => n.id !== notificationId))
 		} catch (err) {
 			console.error('Failed to delete notification:', err)
 		}
 	}, [])
 
-	const renderNotificationItem = ({ item }) => (
+	const renderNotificationItem = ({ item }: { item: any }) => (
 		<Pressable
 			onPress={() => !item.read && handleMarkAsRead(item.id)}
 			className='rounded-2xl p-4 mb-3 flex-row-reverse items-start gap-3'

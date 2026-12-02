@@ -17,6 +17,24 @@ export const otpRequestLimiter = rateLimit({
 	handler: rateLimitHandler('عدد كبير من طلبات رمز التحقق لنفس الرقم، حاول تاني بعد شوية'),
 });
 
+export const otpSensitiveLimiter = rateLimit({
+	windowMs: 15 * 60 * 1000,
+	limit: 5,
+	standardHeaders: true,
+	legacyHeaders: false,
+	keyGenerator: req => `${req.body?.phone || 'unknown'}:${ipKeyGenerator(req.ip)}`,
+	handler: rateLimitHandler('محاولات كثيرة لرمز التحقق، حاول مرة أخرى بعد شوية'),
+});
+
+export const adminLoginLimiter = rateLimit({
+	windowMs: 15 * 60 * 1000,
+	limit: 5,
+	standardHeaders: true,
+	legacyHeaders: false,
+	keyGenerator: req => `${req.body?.phone || 'unknown'}:${ipKeyGenerator(req.ip)}`,
+	handler: rateLimitHandler('محاولات كثيرة لتسجيل الدخول، حاول مرة أخرى بعد شوية'),
+});
+
 // Mounted after `authenticate`, so req.user is always set here.
 export const placesSearchLimiter = rateLimit({
 	windowMs: 60 * 1000,
@@ -25,4 +43,13 @@ export const placesSearchLimiter = rateLimit({
 	legacyHeaders: false,
 	keyGenerator: req => req.user.id,
 	handler: rateLimitHandler('عدد كبير من طلبات البحث، حاول تاني بعد شوية'),
+});
+
+export const clientTripRequestLimiter = rateLimit({
+	windowMs: 60 * 1000,
+	limit: 5,
+	standardHeaders: true,
+	legacyHeaders: false,
+	keyGenerator: req => req.user.id,
+	handler: rateLimitHandler('عدد كبير من طلبات الرحلات، حاول تاني بعد شوية'),
 });

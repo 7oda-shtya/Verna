@@ -62,6 +62,9 @@ export const uploadDriverKyc = multer({
 		cloudinary,
 		params: async (req, file) => ({
 			folder: KYC_FIELD_FOLDERS[file.fieldname] || 'verna/cars',
+			...(['license', 'carLicense', 'nationalIdFront', 'nationalIdBack'].includes(file.fieldname)
+				? { type: 'authenticated' }
+				: {}),
 			allowed_formats: ['jpg', 'jpeg', 'png', 'webp'],
 			transformation: [{ width: 1600, height: 1600, crop: 'limit' }],
 		}),

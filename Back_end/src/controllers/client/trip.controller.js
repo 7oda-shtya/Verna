@@ -1,24 +1,47 @@
+import { Prisma } from '@prisma/client';
 import { prisma } from '../../db.js';
 import { catchAsync } from '../../utils/catchAsync.js';
 import ApiError from '../../utils/ApiError.js';
 import { sendNotification } from '../../services/notification.service.js';
 import { applyClientCancellationConsequences, assertUserCanRequestTrip } from '../../services/reputation.service.js';
 import { emitToOnlineDrivers, emitToUser } from '../../socket/index.js';
+import { computeExpiresAt, validateScheduledTime } from '../../services/tripDeadlines.js';
+import { clearTripTimers, scheduleTripTimers } from '../../services/tripLifecycle.service.js';
+import { assertOfferFitsDriverCapacity, getDriverSeatCapacity } from '../../services/driverCapacity.js';
+import { retryTransaction } from '../../utils/retryTransaction.js';
 
 const rideFeedPayload = trip => ({
 	id: trip.id,
+	startLat: trip.startLat,
+	startLng: trip.startLng,
 	startName: trip.startName,
+	endLat: trip.endLat,
+	endLng: trip.endLng,
 	endName: trip.endName,
 	ridersCount: trip.ridersCount,
 	customerNote: trip.customerNote,
 	price: trip.price,
 	scheduledTime: trip.scheduledTime,
+	route: trip.route,
 });
 
 export const RequestTrip = catchAsync(async (req, res) => {
 	const clientId = req.user.id;
 	await assertUserCanRequestTrip(clientId);
 	const { startLocation, endLocation, ridersCount, customerNote, scheduledTime, pickupDistanceM, farFromPickupNote, waypoints, route } = req.body;
+	if (![startLocation?.lat, startLocation?.lng, endLocation?.lat, endLocation?.lng].every(Number.isFinite)) {
+		throw new ApiError(400, 'إحداثيات البداية والوجهة غير صالحة');
+	}
+	if (!Number.isInteger(ridersCount) || ridersCount < 1 || ridersCount > 8) {
+		throw new ApiError(400, 'عدد الركاب يجب أن يكون رقمًا صحيحًا من 1 إلى 8');
+	}
+	const requestTime = new Date();
+	let validatedScheduledTime;
+	try {
+		validatedScheduledTime = validateScheduledTime(scheduledTime, requestTime);
+	} catch (error) {
+		throw new ApiError(400, error.message);
+	}
 	const paymentMethod = String(req.body.paymentMethod || 'CASH').toUpperCase();
 	const latestTrip = await prisma.trip.findFirst({
 		where: { clientId },
@@ -51,7 +74,8 @@ export const RequestTrip = catchAsync(async (req, res) => {
 			endName: endLocation.name,
 			ridersCount,
 			customerNote,
-			scheduledTime,
+			scheduledTime: validatedScheduledTime,
+			expiresAt: computeExpiresAt({ status: 'PENDING', scheduledTime: validatedScheduledTime, baseTime: requestTime }),
 			pickupDistanceM,
 			farFromPickupNote,
 			waypoints,
@@ -59,11 +83,13 @@ export const RequestTrip = catchAsync(async (req, res) => {
 			paymentMethod,
 		},
 	});
+	scheduleTripTimers(trip);
 
 	const onlineDrivers = await prisma.user.findMany({
 		where: { role: 'DRIVER', isOnline: true, accountStatus: 'ACTIVE', isBanned: false },
 		select: { id: true },
 	});
+	emitToOnlineDrivers('ride:new', rideFeedPayload(trip));
 	await Promise.allSettled(onlineDrivers.map(driver => sendNotification({
 		userId: driver.id,
 		title: 'طلب رحلة جديد',
@@ -72,8 +98,6 @@ export const RequestTrip = catchAsync(async (req, res) => {
 		data: { tripId: trip.id },
 		channelId: 'ride-requests',
 	})));
-	emitToOnlineDrivers('ride:new', rideFeedPayload(trip));
-
 	res.status(200).json({ success: true, data: trip });
 })
 
@@ -87,6 +111,19 @@ export const updateTrip = catchAsync(async (req, res) => {
 	if (trip.clientId !== clientId) throw new ApiError(403, 'مش مسموحلك تعدّل الرحلة دي');
 	if (trip.status !== 'PENDING') throw new ApiError(400, 'لا يمكن تعديل الرحلة بعد قبول سائق');
 	if (!startLocation || !endLocation) throw new ApiError(400, 'نقطة البداية والوجهة مطلوبين');
+	const updateTime = new Date();
+	let validatedScheduledTime;
+	try {
+		validatedScheduledTime = scheduledTime === undefined
+			? trip.scheduledTime
+			: validateScheduledTime(scheduledTime, updateTime);
+	} catch (error) {
+		throw new ApiError(400, error.message);
+	}
+	const cancelledOffers = await prisma.offer.findMany({
+		where: { tripId, status: { in: ['PENDING', 'ACCEPTED'] } },
+		select: { id: true, driverId: true },
+	});
 
 	const updatedTrip = await prisma.$transaction(async tx => {
 		await tx.offer.updateMany({
@@ -94,8 +131,8 @@ export const updateTrip = catchAsync(async (req, res) => {
 			data: { status: 'CANCELLED' },
 		});
 
-		return tx.trip.update({
-			where: { id: tripId },
+		const updated = await tx.trip.updateMany({
+			where: { id: tripId, status: 'PENDING' },
 			data: {
 				startLat: startLocation.lat,
 				startLng: startLocation.lng,
@@ -105,7 +142,8 @@ export const updateTrip = catchAsync(async (req, res) => {
 				endName: endLocation.name,
 				ridersCount,
 				customerNote,
-				scheduledTime,
+				scheduledTime: validatedScheduledTime,
+				expiresAt: computeExpiresAt({ status: 'PENDING', scheduledTime: validatedScheduledTime, baseTime: updateTime }),
 				pickupDistanceM,
 				farFromPickupNote,
 				waypoints,
@@ -115,8 +153,17 @@ export const updateTrip = catchAsync(async (req, res) => {
 				status: 'PENDING',
 			},
 		});
+		if (updated.count !== 1) throw new ApiError(409, 'انتهت مهلة الرحلة أو لم تعد قابلة للتعديل');
+		return tx.trip.findUnique({ where: { id: tripId } });
 	});
 
+	scheduleTripTimers(updatedTrip);
+	emitToOnlineDrivers('ride:new', rideFeedPayload(updatedTrip));
+	cancelledOffers.forEach(offer => emitToUser(offer.driverId, 'offer:closed', {
+		tripId,
+		offerId: offer.id,
+		status: 'CANCELLED',
+	}));
 	res.status(200).json({ success: true, data: updatedTrip, message: 'تم تعديل الرحلة وإلغاء العروض القديمة' });
 })
 
@@ -143,6 +190,7 @@ export const cancelTrip = catchAsync(async (req, res) => {
 				data: { status: 'CANCELLED', cancelledAt },
 			}),
 		]);
+		clearTripTimers(tripId);
 		const user = await applyClientCancellationConsequences(clientId, cancelledAt);
 		emitToOnlineDrivers('ride:cancelled', { tripId });
 		res.status(200).json({
@@ -175,6 +223,7 @@ export const cancelTrip = catchAsync(async (req, res) => {
 		} else {
 			await prisma.trip.update({ where: { id: tripId }, data: { status: 'CANCELLED', cancelledAt } });
 		}
+		clearTripTimers(tripId);
 		const user = await applyClientCancellationConsequences(clientId, cancelledAt);
 		if (trip.driverId) {
 			await sendNotification({
@@ -184,6 +233,7 @@ export const cancelTrip = catchAsync(async (req, res) => {
 				type: 'TRIP_STATUS',
 				data: { tripId, status: 'CANCELLED_BY_CLIENT' },
 			});
+			emitToUser(trip.driverId, 'trip:status', { tripId, status: 'CANCELLED_BY_CLIENT' });
 		}
 		res.status(200).json({ success: true, message: 'Trip canceled successfully', data: { ban: user } });
 	} else {
@@ -200,7 +250,9 @@ export const getMyTrips = catchAsync(async (req, res) => {
 			appliedCoupon: { select: { type: true } },
 			driver: {
 				select: {
+					id: true,
 					name: true,
+					phone: true,
 					avatar: true,
 					avgRating: true,
 					car: { select: { model: true, plateNumber: true, picture: true } },
@@ -210,6 +262,27 @@ export const getMyTrips = catchAsync(async (req, res) => {
 	});
 	res.status(200).json({ success: true, data: trips });
 })
+
+export const getClientTrip = catchAsync(async (req, res) => {
+	const trip = await prisma.trip.findFirst({
+		where: { id: req.params.tripId, clientId: req.user.id },
+		include: {
+			appliedCoupon: { select: { type: true } },
+			driver: {
+				select: {
+					id: true,
+					name: true,
+					phone: true,
+					avatar: true,
+					avgRating: true,
+					car: { select: { model: true, plateNumber: true, picture: true } },
+				},
+			},
+		},
+	});
+	if (!trip) throw new ApiError(404, 'الرحلة مش موجودة');
+	res.status(200).json({ success: true, data: trip });
+});
 
 export const getPendingTripOffers = catchAsync(async (req, res) => {
 	const clientId = req.user.id;
@@ -227,6 +300,34 @@ export const getPendingTripOffers = catchAsync(async (req, res) => {
 	res.status(200).json({ success: true, data: offers });
 })
 
+export const counterOffer = catchAsync(async (req, res) => {
+	const { offerId } = req.params;
+	const clientId = req.user.id;
+	const { price } = req.body;
+	if (!Number.isInteger(price) || price <= 0) throw new ApiError(400, 'السعر المقترح لازم يكون رقم صحيح أكبر من صفر');
+
+	const offer = await prisma.offer.findUnique({ where: { id: offerId }, include: { trip: true } });
+	if (!offer) throw new ApiError(404, 'العرض مش موجود');
+	if (offer.trip.clientId !== clientId) throw new ApiError(403, 'مش مسموحلك تفاوض على العرض ده');
+	if (offer.status !== 'PENDING' || offer.trip.status !== 'PENDING') throw new ApiError(400, 'العرض أو الرحلة لم يعد متاحًا للتفاوض');
+
+	const updated = await prisma.offer.updateMany({
+		where: { id: offerId, status: 'PENDING', trip: { is: { status: 'PENDING' } } },
+		data: { counterPrice: price },
+	});
+	if (updated.count !== 1) throw new ApiError(409, 'العرض أو الرحلة اتغيرت حالتهما، حاول تحديث الشاشة');
+
+	emitToUser(offer.driverId, 'offer:counter', { tripId: offer.tripId, offerId, counterPrice: price });
+	await sendNotification({
+		userId: offer.driverId,
+		title: 'اقتراح سعر جديد',
+		body: `العميل يقترح ${price} ج.م للرحلة`,
+		type: 'OFFER_COUNTER',
+		data: { tripId: offer.tripId, offerId, counterPrice: price },
+	});
+	res.status(200).json({ success: true, data: { offerId, counterPrice: price } });
+});
+
 export const acceptOffer = catchAsync(async (req, res) => {
   const clientId = req.user.id;
   const { offerId } = req.params;
@@ -242,6 +343,9 @@ export const acceptOffer = catchAsync(async (req, res) => {
   if (offer.trip.clientId !== clientId) {
     throw new ApiError(403, 'مش مسموحلك تقبل العرض ده');
   }
+  if (offer.status !== 'PENDING') {
+    throw new ApiError(400, 'العرض ده لم يعد متاحًا للقبول');
+  }
   if (offer.trip.status !== 'PENDING') {
     throw new ApiError(400, 'الرحلة دي اتقفلت أو اتقبل فيها عرض قبل كده');
   }
@@ -250,7 +354,11 @@ export const acceptOffer = catchAsync(async (req, res) => {
     where: { tripId: offer.tripId, id: { not: offerId }, status: 'PENDING' },
     select: { id: true, driverId: true },
   });
-  const updatedTrip = await prisma.$transaction(async (tx) => {
+  const acceptOfferTransaction = () => prisma.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT "id" FROM "User" WHERE "id" = ${offer.driverId} FOR UPDATE`;
+    const { seats, usedSeats } = await getDriverSeatCapacity(tx, offer.driverId);
+    assertOfferFitsDriverCapacity(seats, usedSeats, offer.trip.ridersCount);
+
     let finalPrice = offer.price;
     let finalPaymentMethod = offer.trip.paymentMethod;
 
@@ -296,25 +404,33 @@ export const acceptOffer = catchAsync(async (req, res) => {
       }
     }
 
-    await tx.offer.updateMany({
-      where: { tripId: offer.tripId, id: { not: offerId } },
-      data: { status: 'REJECTED' },
-    });
-    return tx.trip.update({
-      where: { id: offer.tripId },
+    const claimedTrip = await tx.trip.updateMany({
+      where: { id: offer.tripId, status: 'PENDING' },
       data: {
         driverId: offer.driverId,
         price: finalPrice,
         status: 'BOOKED',
+        expiresAt: computeExpiresAt({ status: 'BOOKED', scheduledTime: offer.trip.scheduledTime }),
         paymentMethod: finalPaymentMethod,
         ...(couponId ? { originalPrice: offer.price, appliedCouponId: couponId } : {}),
       },
+    });
+    if (claimedTrip.count !== 1) throw new ApiError(409, 'الرحلة اتقبل فيها عرض بالفعل');
+    await tx.offer.update({ where: { id: offerId }, data: { status: 'ACCEPTED' } });
+    await tx.offer.updateMany({
+      where: { tripId: offer.tripId, id: { not: offerId }, status: 'PENDING' },
+      data: { status: 'REJECTED' },
+    });
+    return tx.trip.findUnique({
+      where: { id: offer.tripId },
       include: {
         appliedCoupon: { select: { type: true } },
         driver: { select: { id: true, name: true, phone: true, avatar: true, avgRating: true, car: { select: { model: true, plateNumber: true, picture: true } } } },
       },
     });
-  });
+  }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
+  const updatedTrip = await retryTransaction(acceptOfferTransaction);
+  scheduleTripTimers(updatedTrip);
   await sendNotification({
     userId: offer.driverId,
     title: 'تم قبول عرضك',

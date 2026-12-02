@@ -1,15 +1,15 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import { ActivityIndicator, Pressable, Text, TextInput, View } from 'react-native';
 import { useNavigation, useRoute } from '@react-navigation/native';
-import { useDispatch } from 'react-redux';
+import { useDispatch, useSelector } from 'react-redux';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import TripRouteMap from '../../client/components/map/TripRouteMap';
 import { useTheme } from '../../theme/useTheme';
-import { makeOffer } from '../../redux/slices/driver/tripSlice';
+import { cancelOffer, makeOffer, updateOffer } from '../../redux/slices/driver/tripSlice';
+import { respondToOfferRequest } from '../../api/driver.api';
 import useTrackParty from '../../client/hooks/useTrackParty';
 import useLiveLocation from '../../client/hooks/useLiveLocation';
-import { on } from '../../client/services/socket.service';
 
 export default function TripDetails() {
   const dispatch = useDispatch<any>();
@@ -25,6 +25,16 @@ export default function TripDetails() {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
   const [offerId, setOfferId] = useState<string | null>(null);
+  const savedOffer = useSelector((state: any) => state.trip.offers.find((offer: any) => offer.id === offerId));
+  const counterPrice = savedOffer?.counterPrice ?? null;
+  const offerStatusLabel = savedOffer?.status === 'ACCEPTED'
+    ? 'مقبول'
+    : savedOffer?.status === 'REJECTED'
+      ? 'مرفوض'
+      : savedOffer?.status === 'CANCELLED'
+        ? 'ملغي'
+        : 'بانتظار الرد';
+  const offerStatusColor = savedOffer?.status === 'REJECTED' ? colors.error : colors.success;
   const { partyLocation, error: trackingError } = useTrackParty(trip?.id, Boolean(offerId));
   const { location, error: locationError } = useLiveLocation(trip?.id, Boolean(offerId), true);
 
@@ -44,31 +54,44 @@ export default function TripDetails() {
     }
   };
 
-  useEffect(() => {
-    if (!offerId) return undefined;
-    let unsubscribers: (() => void)[] = [];
-    let cancelled = false;
-    Promise.all([
-      on('offer:accepted', (payload: any) => {
-        if (payload?.tripId === trip.id && payload?.offerId === offerId) navigation.replace('ActiveTrip');
-      }),
-      on('offer:closed', (payload: any) => {
-        if (payload?.tripId === trip.id && payload?.offerId === offerId) navigation.goBack();
-      }),
-    ]).then(fns => { if (cancelled) fns.forEach(fn => fn()); else unsubscribers = fns; });
-    return () => { cancelled = true; unsubscribers.forEach(fn => fn()); };
-  }, [navigation, offerId, trip.id]);
+  const respondToCounter = async (accept: boolean) => {
+    if (!offerId) return;
+    try {
+      setSubmitting(true);
+      const response = await respondToOfferRequest(offerId, accept);
+      dispatch(updateOffer(response.data.data));
+      if (accept) setPrice(String(response.data.data.price));
+    } catch (requestError: any) {
+      setError(requestError?.response?.data?.message || 'تعذر الرد على اقتراح السعر');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const cancelSentOffer = async () => {
+    if (!offerId) return;
+    try {
+      setSubmitting(true);
+      setError('');
+      await dispatch(cancelOffer(offerId)).unwrap();
+    } catch (requestError: any) {
+      setError(requestError?.message || 'تعذر إلغاء العرض حاليًا');
+    } finally {
+      setSubmitting(false);
+    }
+  };
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.background }}>
       <TripRouteMap
-        startPin={{ lat: trip.startLat, lng: trip.startLng }}
-        endPin={{ lat: trip.endLat, lng: trip.endLng }}
+        startPin={Number.isFinite(trip.startLat) && Number.isFinite(trip.startLng) ? { lat: trip.startLat, lng: trip.startLng } : undefined}
+        endPin={Number.isFinite(trip.endLat) && Number.isFinite(trip.endLng) ? { lat: trip.endLat, lng: trip.endLng } : undefined}
         waypoints={Array.isArray(trip.waypoints) ? trip.waypoints : []}
         routeCoordinates={trip.route?.coordinates || []}
         onMapPress={() => {}}
         tourId={undefined}
         userLocation={(location as any)?.coords && { lat: (location as any).coords.latitude, lng: (location as any).coords.longitude }}
+        driverLocation={(location as any)?.coords && { lat: (location as any).coords.latitude, lng: (location as any).coords.longitude }}
         partyLocation={partyLocation}
       />
 
@@ -105,12 +128,36 @@ export default function TripDetails() {
         ) : null}
 
         {error || trackingError || locationError ? <Text style={{ color: colors.error, textAlign: 'right' }}>{error || trackingError || locationError}</Text> : null}
-        {offerId ? <Text style={{ color: colors.success, textAlign: 'right' }}>بانتظار رد العميل. تتم مشاركة موقعك المباشر معه.</Text> : null}
+        {offerId ? (
+          <View style={{ flexDirection: 'row-reverse', justifyContent: 'space-between', alignItems: 'center' }}>
+            <Text style={{ color: offerStatusColor, textAlign: 'right' }}>
+              عرضك: {savedOffer?.price ?? price} ج.م · {offerStatusLabel}
+            </Text>
+            {savedOffer?.status === 'PENDING' ? (
+              <Pressable disabled={submitting} onPress={cancelSentOffer} style={{ padding: 8, opacity: submitting ? 0.6 : 1 }}>
+                <Text style={{ color: colors.error, fontWeight: '700' }}>إلغاء العرض</Text>
+              </Pressable>
+            ) : null}
+          </View>
+        ) : null}
+        {counterPrice != null ? (
+          <View style={{ gap: 8 }}>
+            <Text style={{ color: colors.textPrimary, textAlign: 'right' }}>العميل يقترح {counterPrice} ج.م</Text>
+            <View style={{ flexDirection: 'row-reverse', gap: 8 }}>
+              <Pressable disabled={submitting} onPress={() => respondToCounter(true)} style={{ flex: 1, alignItems: 'center', padding: 11, borderRadius: 12, backgroundColor: colors.success }}>
+                <Text style={{ color: colors.onPrimary, fontWeight: '800' }}>قبول السعر</Text>
+              </Pressable>
+              <Pressable disabled={submitting} onPress={() => respondToCounter(false)} style={{ flex: 1, alignItems: 'center', padding: 11, borderRadius: 12, backgroundColor: colors.error }}>
+                <Text style={{ color: colors.onPrimary, fontWeight: '800' }}>رفض السعر</Text>
+              </Pressable>
+            </View>
+          </View>
+        ) : null}
 
         <View style={{ flexDirection: 'row-reverse', gap: 8 }}>
           <TextInput
             value={price}
-            onChangeText={setPrice}
+            onChangeText={value => setPrice(value.replace(/\D/g, ''))}
             keyboardType='numeric'
             placeholder='السعر'
             placeholderTextColor={colors.placeholder}

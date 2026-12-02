@@ -9,6 +9,7 @@ const LOCATION_TASK = 'verna-active-trip-location';
 const ACTIVE_TRIP_KEY = 'activeTripId';
 const ACTIVE_TRIP_ROLE_KEY = 'activeTripLocationRole';
 const LAST_BACKGROUND_SEND_KEY = 'lastBackgroundLocationSend';
+let locationConsumerCount = 0;
 
 // Background points are batched by the OS and can arrive faster than useful for a party-location
 // marker once the app isn't foregrounded, so — for the DRIVER only — we additionally require BOTH
@@ -49,6 +50,7 @@ export default function useLiveLocation(tripId, active = true, isDriver = false)
 
   useEffect(() => {
     if (!tripId || !active) return undefined;
+    locationConsumerCount += 1;
     let foregroundSubscription;
     let cancelled = false;
 
@@ -67,9 +69,15 @@ export default function useLiveLocation(tripId, active = true, isDriver = false)
           emit('location:update', { tripId, lat, lng }).catch(() => {});
         },
       );
+      if (cancelled) {
+        foregroundSubscription.remove();
+        return;
+      }
 
       const background = await Location.requestBackgroundPermissionsAsync();
+      if (cancelled) return;
       if (background.status === 'granted' && !(await Location.hasStartedLocationUpdatesAsync(LOCATION_TASK))) {
+        if (cancelled) return;
         await Location.startLocationUpdatesAsync(LOCATION_TASK, {
           accuracy: Location.Accuracy.Balanced,
           distanceInterval: 25,
@@ -80,6 +88,9 @@ export default function useLiveLocation(tripId, active = true, isDriver = false)
             notificationBody: 'Sharing your location with the other trip party',
           },
         });
+        if (cancelled && locationConsumerCount === 0) {
+          await Location.stopLocationUpdatesAsync(LOCATION_TASK).catch(() => {});
+        }
       }
     };
 
@@ -90,10 +101,13 @@ export default function useLiveLocation(tripId, active = true, isDriver = false)
     return () => {
       cancelled = true;
       foregroundSubscription?.remove();
-      AsyncStorage.multiRemove([ACTIVE_TRIP_KEY, ACTIVE_TRIP_ROLE_KEY, LAST_BACKGROUND_SEND_KEY]);
-      Location.hasStartedLocationUpdatesAsync(LOCATION_TASK)
-        .then(started => started && Location.stopLocationUpdatesAsync(LOCATION_TASK))
-        .catch(() => {});
+      locationConsumerCount -= 1;
+      if (locationConsumerCount === 0) {
+        AsyncStorage.multiRemove([ACTIVE_TRIP_KEY, ACTIVE_TRIP_ROLE_KEY, LAST_BACKGROUND_SEND_KEY]);
+        Location.hasStartedLocationUpdatesAsync(LOCATION_TASK)
+          .then(started => started && Location.stopLocationUpdatesAsync(LOCATION_TASK))
+          .catch(() => {});
+      }
     };
   }, [tripId, active, isDriver]);
 

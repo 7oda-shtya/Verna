@@ -3,10 +3,17 @@ import * as SecureStore from 'expo-secure-store';
 import { SERVER_ORIGIN } from '../../api/client';
 
 let socket;
+let socketToken;
 
 export async function connectSocket() {
   const token = await SecureStore.getItemAsync('authToken');
   if (!token) throw new Error('Authentication token is missing');
+
+  if (socket && socketToken !== token) {
+    socket.disconnect();
+    socket = undefined;
+    socketToken = undefined;
+  }
 
   if (!socket) {
     socket = io(SERVER_ORIGIN, {
@@ -19,8 +26,7 @@ export async function connectSocket() {
       reconnectionDelayMax: 10000,
       transports: ['websocket', 'polling'],
     });
-  } else {
-    socket.auth = { token };
+    socketToken = token;
   }
 
   if (!socket.connected) socket.connect();
@@ -30,6 +36,7 @@ export async function connectSocket() {
 export function disconnectSocket() {
   socket?.disconnect();
   socket = undefined;
+  socketToken = undefined;
 }
 
 export async function emit(event, payload, acknowledge) {

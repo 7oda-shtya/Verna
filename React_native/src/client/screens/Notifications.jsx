@@ -19,7 +19,7 @@ const Notifications = () => {
 			if (refresh) setRefreshing(true)
 			else setLoading(true)
 			setError('')
-			const response = await client.get('/notifications')
+			const response = await client.get('/shared/notifications')
 			setNotifications(response.data?.data?.notifications ?? [])
 		} catch (err) {
 			setError('تعذر تحميل الإخطارات. حاول مرة أخرى.')
@@ -31,13 +31,14 @@ const Notifications = () => {
 	}, [])
 
 	useEffect(() => {
-		loadNotifications()
+		const timer = setTimeout(loadNotifications, 0)
+		return () => clearTimeout(timer)
 	}, [loadNotifications])
 
 	const handleMarkAsRead = useCallback(async (notificationId) => {
 		setMarkingAsRead(notificationId)
 		try {
-			await client.patch(`/notifications/${notificationId}/read`)
+			await client.patch(`/shared/notifications/${notificationId}/read`)
 			setNotifications(prev =>
 				prev.map(n => n.id === notificationId ? { ...n, read: true } : n)
 			)
@@ -50,7 +51,7 @@ const Notifications = () => {
 
 	const handleMarkAllAsRead = useCallback(async () => {
 		try {
-			await client.patch('/notifications/mark-all-read')
+			await client.patch('/shared/notifications/mark-all-read')
 			setNotifications(prev => prev.map(n => ({ ...n, read: true })))
 		} catch (err) {
 			console.error('Failed to mark all as read:', err)
@@ -59,7 +60,7 @@ const Notifications = () => {
 
 	const handleDelete = useCallback(async (notificationId) => {
 		try {
-			await client.delete(`/notifications/${notificationId}`)
+			await client.delete(`/shared/notifications/${notificationId}`)
 			setNotifications(prev => prev.filter(n => n.id !== notificationId))
 		} catch (err) {
 			console.error('Failed to delete notification:', err)
