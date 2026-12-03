@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react'
-import { ActivityIndicator, Pressable, RefreshControl, ScrollView, Text, TextInput, View } from 'react-native'
+import { ActivityIndicator, Pressable, RefreshControl, ScrollView, Text, View } from 'react-native'
 import { useFocusEffect, useIsFocused, useNavigation, useRoute } from '@react-navigation/native'
 import { useDispatch, useSelector } from 'react-redux'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
@@ -12,6 +12,7 @@ import useTrackParty from '../hooks/useTrackParty'
 import useLiveLocation from '../hooks/useLiveLocation'
 import TripRouteMap from '../components/map/TripRouteMap'
 import { getAvailableCouponsRequest } from '../../api/coupons.api'
+import AppTextField from '../../shared/components/AppTextField'
 
 const Offers = () => {
 	const navigation = useNavigation()
@@ -176,8 +177,8 @@ const Offers = () => {
 							{offer.counterPrice != null ? (
 								<Text style={{ color: colors.textSecondary, textAlign: 'right' }}>بانتظار رد السائق على اقتراحك: {offer.counterPrice} ج.م</Text>
 							) : (
-								<View style={{ flexDirection: 'row-reverse', gap: 8 }}>
-									<TextInput value={counterPrices[offer.id] || ''} onChangeText={value => setCounterPrices(current => ({ ...current, [offer.id]: value }))} keyboardType='numeric' placeholder='سعرك المقترح' placeholderTextColor={colors.placeholder} style={{ flex: 1, color: colors.textPrimary, backgroundColor: colors.surfaceElevated, borderRadius: 12, padding: 10, textAlign: 'right' }} />
+								<View style={{ flexDirection: 'row', gap: 8 }}>
+									<AppTextField kind='amount' value={counterPrices[offer.id] || ''} onChangeText={value => setCounterPrices(current => ({ ...current, [offer.id]: value }))} placeholder='سعرك المقترح' containerStyle={{ flex: 1 }} />
 									<Pressable disabled={counteringId === offer.id} onPress={() => counterOffer(offer.id)} style={{ justifyContent: 'center', paddingHorizontal: 14, borderRadius: 12, backgroundColor: colors.surfaceElevated, opacity: counteringId === offer.id ? 0.55 : 1 }}>
 										{counteringId === offer.id ? <ActivityIndicator color={colors.primary} /> : <Text style={{ color: colors.primary, fontWeight: '800' }}>تفاوض</Text>}
 									</Pressable>

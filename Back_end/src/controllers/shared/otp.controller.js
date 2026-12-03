@@ -4,7 +4,7 @@ import { prisma } from '../../db.js';
 import { catchAsync } from '../../utils/catchAsync.js';
 import ApiError from '../../utils/ApiError.js';
 import { sendWhatsAppMessage } from '../../services/whatsappService.js';
-import { consumeOtpData, isOtpUsable, OTP_MAX_ATTEMPTS, OTP_TTL_MS, otpValidityFilter, shouldInvalidateOtp } from '../../services/otpSecurity.js';
+import { consumeOtpData, isOtpUsable, OTP_MAX_ATTEMPTS, OTP_RESEND_COOLDOWN_MS, OTP_TTL_MS, otpValidityFilter, shouldInvalidateOtp } from '../../services/otpSecurity.js';
 
 const PURPOSES = ['PHONE_VERIFICATION', 'PASSWORD_RESET'];
 const ACCOUNT_ROLES = ['CLIENT', 'DRIVER'];
@@ -26,6 +26,19 @@ function matchesOtp(otp, code) {
   return expected.length === actual.length && timingSafeEqual(expected, actual);
 }
 
+function otpError(otp, allowVerified = false) {
+  if (!otp) return new ApiError(400, 'الكود انتهت صلاحيته، اطلب كود جديد', 'OTP_EXPIRED');
+  if (otp.attempts >= OTP_MAX_ATTEMPTS && !(allowVerified && otp.verifiedAt && isOtpUsable(otp, new Date(), true))) {
+    return new ApiError(400, 'المحاولات خلصت، اطلب كود جديد', 'OTP_LOCKED');
+  }
+  return new ApiError(400, 'الكود انتهت صلاحيته، اطلب كود جديد', 'OTP_EXPIRED');
+}
+
+function invalidCodeError(attemptsLeft) {
+  if (attemptsLeft <= 0) return new ApiError(400, 'المحاولات خلصت، اطلب كود جديد', 'OTP_LOCKED');
+  return new ApiError(400, `الكود غلط، باقي ${attemptsLeft} محاولات`, 'OTP_INVALID', { attemptsLeft });
+}
+
 async function findValidOtp(phone, role, purpose, allowVerified = false) {
   const now = new Date();
   const otp = await prisma.otpCode.findFirst({
@@ -33,12 +46,11 @@ async function findValidOtp(phone, role, purpose, allowVerified = false) {
       phone,
       role,
       purpose,
-      attempts: { lt: OTP_MAX_ATTEMPTS },
-      ...otpValidityFilter(now, allowVerified),
     },
     orderBy: { createdAt: 'desc' },
   });
-  return isOtpUsable(otp, now, allowVerified) ? otp : null;
+  if (!isOtpUsable(otp, now, allowVerified)) throw otpError(otp, allowVerified);
+  return otp;
 }
 
 export const requestOtp = catchAsync(async (req, res) => {
@@ -49,17 +61,54 @@ export const requestOtp = catchAsync(async (req, res) => {
   const user = await prisma.user.findUnique({ where: { phone_role: { phone, role } }, select: { id: true } });
   if (!user) throw new ApiError(404, 'الحساب غير موجود');
 
-  await prisma.otpCode.updateMany({
-    where: { phone, role, purpose },
-    data: { expiresAt: new Date(), verifiedAt: null },
+  const result = await prisma.$transaction(async tx => {
+    await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${`${phone}|${role}|${purpose}`}))`;
+    const now = new Date();
+    const latestOtp = await tx.otpCode.findFirst({
+      where: { phone, role, purpose },
+      orderBy: { createdAt: 'desc' },
+    });
+    const cooldownStartsAt = new Date(now.getTime() - OTP_RESEND_COOLDOWN_MS);
+    if (
+      latestOtp &&
+      latestOtp.verifiedAt === null &&
+      latestOtp.attempts < OTP_MAX_ATTEMPTS &&
+      new Date(latestOtp.expiresAt) > now &&
+      new Date(latestOtp.createdAt) >= cooldownStartsAt
+    ) {
+      return {
+        alreadySent: true,
+        retryAfterSeconds: Math.max(1, Math.ceil((new Date(latestOtp.createdAt).getTime() + OTP_RESEND_COOLDOWN_MS - now.getTime()) / 1000)),
+      };
+    }
+
+    const code = String(randomInt(100000, 1000000));
+    const newOtp = await tx.otpCode.create({
+      data: { phone, role, purpose, codeHash: hashOtp(code), expiresAt: new Date(now.getTime() + OTP_TTL_MS) },
+    });
+    let delivery;
+    try {
+      delivery = await sendWhatsAppMessage(phone, `كود التأكيد بتاعك هو: ${code}`);
+    } catch (error) {
+      await tx.otpCode.delete({ where: { id: newOtp.id } });
+      throw new ApiError(503, 'تعذر إرسال رمز التحقق عبر WhatsApp، حاول مرة أخرى');
+    }
+    if (!delivery.success) {
+      await tx.otpCode.delete({ where: { id: newOtp.id } });
+      throw new ApiError(503, 'تعذر إرسال رمز التحقق عبر WhatsApp، حاول مرة أخرى');
+    }
+
+    await tx.otpCode.updateMany({
+      where: { phone, role, purpose, id: { not: newOtp.id } },
+      data: { expiresAt: now, verifiedAt: null },
+    });
+    return { alreadySent: false, retryAfterSeconds: Math.ceil(OTP_RESEND_COOLDOWN_MS / 1000) };
   });
-  const code = String(randomInt(100000, 1000000));
-  await prisma.otpCode.create({
-    data: { phone, role, purpose, codeHash: hashOtp(code), expiresAt: new Date(Date.now() + OTP_TTL_MS) },
+  res.status(200).json({
+    success: true,
+    ...(result.alreadySent ? {} : { message: 'تم إرسال رمز التحقق عبر WhatsApp' }),
+    data: result,
   });
-  const delivery = await sendWhatsAppMessage(phone, `كود التأكيد بتاعك هو: ${code}`);
-  if (!delivery.success) throw new ApiError(503, 'تعذر إرسال رمز التحقق عبر WhatsApp، حاول مرة أخرى');
-  res.status(200).json({ success: true, message: 'تم إرسال رمز التحقق عبر WhatsApp' });
 });
 
 export const verifyOtp = catchAsync(async (req, res) => {
@@ -67,27 +116,30 @@ export const verifyOtp = catchAsync(async (req, res) => {
   validatePurpose(purpose);
   validateRole(role);
   const otp = await findValidOtp(phone, role, purpose);
-  if (!otp) throw new ApiError(400, 'رمز التحقق غير صحيح أو منتهي');
-
-  const attempt = await prisma.otpCode.updateMany({
-    where: { id: otp.id, attempts: { lt: OTP_MAX_ATTEMPTS }, verifiedAt: null, expiresAt: { gt: new Date() } },
-    data: { attempts: { increment: 1 } },
-  });
-  if (attempt.count !== 1) throw new ApiError(400, 'رمز التحقق غير صحيح أو منتهي');
-  const attemptedOtp = await prisma.otpCode.findUnique({ where: { id: otp.id } });
-  if (typeof code !== 'string' || !matchesOtp(attemptedOtp, code)) {
+  const isMatchingCode = typeof code === 'string' && matchesOtp(otp, code);
+  if (!isMatchingCode) {
+    const attempt = await prisma.otpCode.updateMany({
+      where: { id: otp.id, attempts: { lt: OTP_MAX_ATTEMPTS }, verifiedAt: null, expiresAt: { gt: new Date() } },
+      data: { attempts: { increment: 1 } },
+    });
+    if (attempt.count !== 1) {
+      const currentOtp = await prisma.otpCode.findUnique({ where: { id: otp.id } });
+      throw otpError(currentOtp);
+    }
+    const attemptedOtp = await prisma.otpCode.findUnique({ where: { id: otp.id } });
+    const attemptsLeft = Math.max(OTP_MAX_ATTEMPTS - attemptedOtp.attempts, 0);
     if (shouldInvalidateOtp(attemptedOtp.attempts)) {
       await prisma.otpCode.updateMany({ where: { id: otp.id, attempts: { gte: OTP_MAX_ATTEMPTS } }, data: { expiresAt: new Date() } });
     }
-    throw new ApiError(400, 'رمز التحقق غير صحيح أو منتهي');
+    throw invalidCodeError(attemptsLeft);
   }
 
   await prisma.$transaction(async tx => {
     const verified = await tx.otpCode.updateMany({
-      where: { id: otp.id, attempts: attemptedOtp.attempts, verifiedAt: null, expiresAt: { gt: new Date() } },
+      where: { id: otp.id, attempts: otp.attempts, verifiedAt: null, expiresAt: { gt: new Date() } },
       data: { verifiedAt: new Date() },
     });
-    if (verified.count !== 1) throw new ApiError(400, 'رمز التحقق غير صحيح أو منتهي');
+    if (verified.count !== 1) throw otpError(await tx.otpCode.findUnique({ where: { id: otp.id } }));
     if (purpose === 'PHONE_VERIFICATION') {
       await tx.user.update({ where: { phone_role: { phone, role } }, data: { isPhoneVerified: true } });
     }
@@ -102,22 +154,27 @@ export const resetPassword = catchAsync(async (req, res) => {
   // The new client flow verifies the OTP before arriving here, while older
   // clients still submit the valid code directly to the reset endpoint.
   const otp = await findValidOtp(phone, role, 'PASSWORD_RESET', true);
-  if (!otp) throw new ApiError(400, 'رمز التحقق غير صحيح أو منتهي');
-  const attempt = await prisma.otpCode.updateMany({
-    where: {
-      id: otp.id,
-      attempts: { lt: OTP_MAX_ATTEMPTS },
-      ...otpValidityFilter(new Date(), true),
-    },
-    data: { attempts: { increment: 1 } },
-  });
-  if (attempt.count !== 1) throw new ApiError(400, 'رمز التحقق غير صحيح أو منتهي');
-  const attemptedOtp = await prisma.otpCode.findUnique({ where: { id: otp.id } });
-  if (typeof code !== 'string' || !matchesOtp(attemptedOtp, code)) {
-    if (shouldInvalidateOtp(attemptedOtp.attempts)) {
+  const isMatchingCode = typeof code === 'string' && matchesOtp(otp, code);
+  if (!isMatchingCode) {
+    const attempt = await prisma.otpCode.updateMany({
+      where: {
+        id: otp.id,
+        ...(otp.verifiedAt ? {} : { attempts: { lt: OTP_MAX_ATTEMPTS } }),
+        verifiedAt: otp.verifiedAt,
+        ...otpValidityFilter(new Date(), true),
+      },
+      data: { attempts: { increment: 1 } },
+    });
+    if (attempt.count !== 1) {
+      const currentOtp = await prisma.otpCode.findUnique({ where: { id: otp.id } });
+      throw otpError(currentOtp, true);
+    }
+    const attemptedOtp = await prisma.otpCode.findUnique({ where: { id: otp.id } });
+    const attemptsLeft = Math.max(OTP_MAX_ATTEMPTS - attemptedOtp.attempts, 0);
+    if (!otp.verifiedAt && shouldInvalidateOtp(attemptedOtp.attempts)) {
       await prisma.otpCode.updateMany({ where: { id: otp.id, attempts: { gte: OTP_MAX_ATTEMPTS } }, data: { expiresAt: new Date() } });
     }
-    throw new ApiError(400, 'رمز التحقق غير صحيح أو منتهي');
+    throw invalidCodeError(attemptsLeft);
   }
 
   const password = await bcrypt.hash(newPassword, 10);
@@ -125,15 +182,19 @@ export const resetPassword = catchAsync(async (req, res) => {
     const consumed = await tx.otpCode.updateMany({
       where: {
         id: otp.id,
-        attempts: attemptedOtp.attempts,
+        attempts: otp.attempts,
         verifiedAt: otp.verifiedAt,
         expiresAt: otp.expiresAt,
         ...otpValidityFilter(new Date(), true),
       },
       data: consumeOtpData(),
     });
-    if (consumed.count !== 1) throw new ApiError(400, 'رمز التحقق غير صحيح أو منتهي');
+    if (consumed.count !== 1) throw otpError(await tx.otpCode.findUnique({ where: { id: otp.id } }), true);
     await tx.user.update({ where: { phone_role: { phone, role } }, data: { password } });
+    await tx.otpCode.updateMany({
+      where: { phone, role, purpose: 'PASSWORD_RESET' },
+      data: { expiresAt: new Date(), verifiedAt: null },
+    });
   });
   res.status(200).json({ success: true, message: 'تم تغيير كلمة السر بنجاح' });
 });

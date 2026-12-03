@@ -4,7 +4,7 @@ import { useNavigation, useRoute } from '@react-navigation/native'
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import { getRouteRequest } from '../../api/routing.api'
 import { nearestPlaceRequest } from '../services/place.service'
-import { ActivityIndicator, Alert, Modal, Pressable, Text, TextInput, View } from 'react-native'
+import { ActivityIndicator, Alert, Modal, Pressable, Text, View } from 'react-native'
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import Ionicons from '@expo/vector-icons/Ionicons'
 import TripRouteMap from '../components/map/TripRouteMap'
@@ -16,6 +16,7 @@ import client from '../../api/client'
 import TripBookingDetails from '../components/trip/TripBookingDetails'
 import { updateSavedPlace, updateSavedTrip } from '../../redux/slices/client/librarySlice'
 import { TOUR_IDS, TourTarget, useTour } from '../../tour'
+import AppTextField from '../../shared/components/AppTextField'
 
 export const TRIP_DRAFT_STORAGE_KEY = 'tripDraft'
 
@@ -611,13 +612,12 @@ const RequestTrip = () => {
 						) : null}
 
 						{saveSelectionMade ? <>
-						<TextInput
+						<AppTextField
+							kind='text'
 							value={saveName}
 							onChangeText={setSaveName}
 							placeholder={saveType === 'place' ? 'اسم المكان، مثل البيت' : 'اسم الرحلة، مثل طريق الجامعة'}
-							placeholderTextColor={colors.placeholder}
-							style={{ ...theme.components.input, ...theme.typography.body }}
-							className='py-3'
+							style={{ ...theme.typography.body }}
 						/>
 
 						<View>

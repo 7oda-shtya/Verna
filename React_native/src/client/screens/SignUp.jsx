@@ -1,22 +1,22 @@
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useRef, useState } from 'react';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
-import { ActivityIndicator, Image, Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import { ActivityIndicator, Image, KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, View } from 'react-native';
 import { useDispatch } from 'react-redux';
 import { clearAuthError, register } from '../../redux/slices/client/authSlice';
 import { useTheme } from '../../theme/useTheme';
 import { useFocusEffect } from '@react-navigation/native';
 import AuthBackdrop from '../../shared/components/AuthBackdrop';
+import AppTextField from '../../shared/components/AppTextField';
 
 const initialFieldErrors = { name: '', username: '', phone: '', email: '', password: '', confirmPassword: '' };
 
-const Field = ({ label, error, children, className = '' }) => {
+const Field = ({ label, error, children, className = '', theme }) => {
 	return (
 	<View className={`mb-4 ${className}`}>
-		<Text className='text-left text-white/80 mb-2 text-base'>{label}</Text>
-		<View className='flex-row items-center rounded-2xl bg-zinc-900/80 px-3 py-3' style={{ borderColor: error ? '#f87171' : 'rgba(255,255,255,0.14)', borderWidth: 1 }}>{children}</View>
-		{error ? <Text className='text-red-400 text-xs mt-1 text-right'>{error}</Text> : null}
+		<Text className='text-right mb-2 text-sm' style={{ color: theme.colors.textSecondary }}>{label}</Text>
+		{children}
+		{error ? <Text className='text-xs mt-1 text-right' style={{ color: theme.colors.error }}>{error}</Text> : null}
 	</View>
 	);
 };
@@ -36,6 +36,7 @@ const ClientSignUp = ({ navigation }) => {
 
 	const [fieldErrors, setFieldErrors] = useState(initialFieldErrors);
 	const [generalError, setGeneralError] = useState('');
+	const fieldRefs = useRef({});
 
 	useFocusEffect(
 		useCallback(() => {
@@ -116,8 +117,7 @@ const ClientSignUp = ({ navigation }) => {
 			<AuthBackdrop>
 				<KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} className='flex-1'>
 					<ScrollView contentContainerStyle={{ flexGrow: 1, paddingHorizontal: 24, paddingVertical: 32, paddingBottom: 48 }} keyboardShouldPersistTaps='handled' showsVerticalScrollIndicator={false}>
-						<Pressable className='flex-1' onPress={Keyboard.dismiss}>
-							<View className='w-full max-w-md self-center items-center'>
+						<View className='w-full max-w-md self-center items-center'>
 								<Image source={require('../../../assets/images/Logo.png')} resizeMode='contain' className='h-20 w-52 mb-6' />
 
 								<View className='w-full px-4 py-6 rounded-2xl shadow-2xl' style={{ backgroundColor: theme.colors.overlay, borderColor: theme.colors.border, borderWidth: theme.borderWidths.subtle }}>
@@ -129,124 +129,120 @@ const ClientSignUp = ({ navigation }) => {
 										</View>
 									) : null}
 
-									<Field label='الاسم بالكامل' error={fieldErrors.name}>
-										<Ionicons name='person-outline' size={18} color='rgba(255,255,255,0.7)' />
-										<TextInput
+									<Field label='الاسم بالكامل' error={fieldErrors.name} theme={theme}>
+										<AppTextField
+											kind='name'
+											icon='person-outline'
+											inputRef={ref => { fieldRefs.current.name = ref; }}
 											placeholder='اسمك بالكامل'
-											placeholderTextColor='rgba(255,255,255,0.38)'
-											textAlign='right'
 											value={name}
 											onChangeText={t => {
 												setName(t);
 												clearFieldError('name');
 											}}
-											className='outline-none flex-1 text-white text-base mx-3'
+											returnKeyType='next'
+											onSubmitEditing={() => fieldRefs.current.username?.focus()}
 										/>
 									</Field>
 
-									<Field label='اسم المستخدم' error={fieldErrors.username}>
-										<Ionicons name='at-outline' size={18} color='rgba(255,255,255,0.7)' />
-										<TextInput
+									<Field label='اسم المستخدم' error={fieldErrors.username} theme={theme}>
+										<AppTextField
+											kind='username'
+											icon='at-outline'
+											inputRef={ref => { fieldRefs.current.username = ref; }}
 											placeholder='اسم المستخدم'
-											placeholderTextColor='rgba(255,255,255,0.38)'
-											autoCapitalize='none'
-											textAlign='right'
 											value={username}
 											onChangeText={t => {
 												setUsername(t);
 												clearFieldError('username');
 											}}
-											className='outline-none flex-1 text-white text-base mx-3'
+											returnKeyType='next'
+											onSubmitEditing={() => fieldRefs.current.phone?.focus()}
 										/>
 									</Field>
 
-									<Field label='رقم الهاتف' error={fieldErrors.phone}>
-										<View className='flex-row items-center gap-2 pr-3 mr-3' style={{ borderRightColor: theme.colors.divider, borderRightWidth: theme.borderWidths.subtle }}>
-											<Text style={{ writingDirection: 'ltr' }} className='text-white text-base'>
-												+20
-											</Text>
-										</View>
-										<Ionicons name='call-outline' size={18} color='#67e8f9' />
-										<TextInput
+									<Field label='رقم الهاتف' error={fieldErrors.phone} theme={theme}>
+										<AppTextField
+											kind='phone'
+											icon={<Text style={{ writingDirection: 'ltr', color: theme.colors.textSecondary }}>+20</Text>}
+											inputRef={ref => { fieldRefs.current.phone = ref; }}
 											placeholder='ادخل رقم الهاتف'
-											placeholderTextColor='rgba(255,255,255,0.38)'
-											keyboardType='phone-pad'
-											textAlign='right'
 											value={phone}
 											onChangeText={t => {
 												setPhone(t);
 												clearFieldError('phone');
 											}}
-											className='outline-none flex-1 text-white text-base mr-3'
+											returnKeyType='next'
+											onSubmitEditing={() => fieldRefs.current.email?.focus()}
 										/>
 									</Field>
 
 									<Field
+										theme={theme}
 										label={
 											<>
 												البريد الإلكتروني <Text className='text-white/40 text-xs'>(اختياري)</Text>
 											</>
 										}
 										error={fieldErrors.email}>
-										<Ionicons name='mail-outline' size={18} color='rgba(255,255,255,0.7)' />
-										<TextInput
+										<AppTextField
+											kind='email'
+											icon='mail-outline'
+											inputRef={ref => { fieldRefs.current.email = ref; }}
 											placeholder='example@email.com'
-											placeholderTextColor='rgba(255,255,255,0.38)'
-											keyboardType='email-address'
-											autoCapitalize='none'
-											textAlign='right'
 											value={email}
 											onChangeText={t => {
 												setEmail(t);
 												clearFieldError('email');
 											}}
-											className='outline-none flex-1 text-white text-base mx-3'
+											returnKeyType='next'
+											onSubmitEditing={() => fieldRefs.current.referralCode?.focus()}
 										/>
 									</Field>
 
-									<Field label='كود الدعوة (اختياري)'>
-										<Ionicons name='gift-outline' size={18} color='rgba(255,255,255,0.7)' />
-										<TextInput
+									<Field label='كود الدعوة (اختياري)' theme={theme}>
+										<AppTextField
+											kind='code'
+											icon='gift-outline'
+											inputRef={ref => { fieldRefs.current.referralCode = ref; }}
 											placeholder='أدخل كود الدعوة لو عندك'
-											placeholderTextColor='rgba(255,255,255,0.38)'
-											autoCapitalize='characters'
-											textAlign='right'
 											value={referralCode}
 											onChangeText={setReferralCode}
-											className='outline-none flex-1 text-white text-base mx-3'
+											returnKeyType='next'
+											onSubmitEditing={() => fieldRefs.current.password?.focus()}
 										/>
 									</Field>
 
-									<Field label='كلمة المرور' error={fieldErrors.password}>
-										<Ionicons name='lock-closed-outline' size={18} color='rgba(255,255,255,0.7)' />
-										<TextInput
+									<Field label='كلمة المرور' error={fieldErrors.password} theme={theme}>
+										<AppTextField
+											kind='newPassword'
+											icon='lock-closed-outline'
+											inputRef={ref => { fieldRefs.current.password = ref; }}
 											placeholder='••••••••'
-											placeholderTextColor='rgba(255,255,255,0.38)'
-											secureTextEntry
-											textAlign='right'
 											value={password}
 											onChangeText={t => {
 												setPassword(t);
 												clearFieldError('password');
 												clearFieldError('confirmPassword');
 											}}
-											className='outline-none flex-1 text-white text-base mx-3'
+											returnKeyType='next'
+											onSubmitEditing={() => fieldRefs.current.confirmPassword?.focus()}
 										/>
 									</Field>
 
-									<Field label='تأكيد كلمة المرور' error={fieldErrors.confirmPassword} className='mb-0'>
-										<Ionicons name='lock-closed-outline' size={18} color='rgba(255,255,255,0.7)' />
-										<TextInput
+									<Field label='تأكيد كلمة المرور' error={fieldErrors.confirmPassword} className='mb-0' theme={theme}>
+										<AppTextField
+											kind='newPassword'
+											icon='lock-closed-outline'
+											inputRef={ref => { fieldRefs.current.confirmPassword = ref; }}
 											placeholder='••••••••'
-											placeholderTextColor='rgba(255,255,255,0.38)'
-											secureTextEntry
-											textAlign='right'
 											value={confirmPassword}
 											onChangeText={t => {
 												setConfirmPassword(t);
 												clearFieldError('confirmPassword');
 											}}
-											className='outline-none flex-1 text-white text-base mx-3'
+											returnKeyType='done'
+											onSubmitEditing={handleRegister}
 										/>
 									</Field>
 
@@ -272,8 +268,7 @@ const ClientSignUp = ({ navigation }) => {
 										<Text className='text-white font-bold underline'>سجل دخولك</Text>
 									</Pressable>
 								</View>
-							</View>
-						</Pressable>
+						</View>
 					</ScrollView>
 				</KeyboardAvoidingView>
 			</AuthBackdrop>

@@ -1,22 +1,14 @@
 import React, { useState } from 'react';
-import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { changePasswordRequest } from '../../api/auth.api';
 import { useTheme } from '../../theme/useTheme';
+import AppTextField from '../../shared/components/AppTextField';
 
-const PasswordField = ({ value, onChangeText, placeholder }) => {
-	const { theme } = useTheme();
-	const [secure, setSecure] = useState(true);
-	return (
-		<View style={{ ...theme.components.input, height: 54, flexDirection: 'row', alignItems: 'center' }}>
-			<TextInput value={value} onChangeText={onChangeText} secureTextEntry={secure} placeholder={placeholder} placeholderTextColor={theme.colors.placeholder} style={{ flex: 1, color: theme.colors.textPrimary, textAlign: 'right' }} />
-			<Pressable onPress={() => setSecure(current => !current)}>
-				<Ionicons name={secure ? 'eye-outline' : 'eye-off-outline'} size={20} color={theme.colors.textSecondary} />
-			</Pressable>
-		</View>
-	);
-};
+const PasswordField = ({ value, onChangeText, placeholder, kind }) => (
+	<AppTextField kind={kind} value={value} onChangeText={onChangeText} placeholder={placeholder} />
+);
 
 export default function ChangePassword({ navigation }) {
 	const { theme } = useTheme();
@@ -58,9 +50,9 @@ export default function ChangePassword({ navigation }) {
 				</View>
 				<View style={{ ...theme.components.card, padding: 20, gap: 14 }}>
 					<Text style={{ color: colors.textSecondary, lineHeight: 22 }}>لأمان حسابك، اكتب كلمة السر الحالية ثم اختر كلمة سر جديدة.</Text>
-					<PasswordField value={currentPassword} onChangeText={setCurrentPassword} placeholder='كلمة السر الحالية' />
-					<PasswordField value={newPassword} onChangeText={setNewPassword} placeholder='كلمة السر الجديدة' />
-					<PasswordField value={confirmPassword} onChangeText={setConfirmPassword} placeholder='تأكيد كلمة السر الجديدة' />
+					<PasswordField kind='currentPassword' value={currentPassword} onChangeText={setCurrentPassword} placeholder='كلمة السر الحالية' />
+					<PasswordField kind='newPassword' value={newPassword} onChangeText={setNewPassword} placeholder='كلمة السر الجديدة' />
+					<PasswordField kind='newPassword' value={confirmPassword} onChangeText={setConfirmPassword} placeholder='تأكيد كلمة السر الجديدة' />
 					{error ? <Text style={{ color: colors.error, textAlign: 'center' }}>{error}</Text> : null}
 					{message ? <Text style={{ color: colors.success, textAlign: 'center' }}>{message}</Text> : null}
 					<Pressable disabled={loading} onPress={submit} style={{ ...theme.components.primaryButton, padding: 15, opacity: loading ? 0.65 : 1 }}>

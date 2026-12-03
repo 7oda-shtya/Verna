@@ -1,9 +1,10 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { FlatList, KeyboardAvoidingView, Platform, Pressable, Text, TextInput, View } from 'react-native';
+import { FlatList, KeyboardAvoidingView, Platform, Pressable, Text, View } from 'react-native';
 import { useSelector } from 'react-redux';
 import { getTripMessagesRequest } from '../../api/messages.api';
 import { emit, on } from '../../client/services/socket.service';
 import { useTheme } from '../../theme/useTheme';
+import AppTextField from '../components/AppTextField';
 
 export default function TripChatScreen({ route }) {
   const { tripId } = route.params;
@@ -69,13 +70,14 @@ export default function TripChatScreen({ route }) {
         )}
       />
       <View style={{ flexDirection: 'row', gap: 8, padding: 12 }}>
-        <TextInput
+        <AppTextField
+          kind='text'
           value={content}
           onChangeText={setContent}
           placeholder='اكتب رسالة'
-          placeholderTextColor={theme.colors.textSecondary}
-          style={{ flex: 1, color: theme.colors.textPrimary, backgroundColor: theme.colors.surface, borderRadius: 14, padding: 12 }}
+          containerStyle={{ flex: 1 }}
           maxLength={2000}
+          returnKeyType='send'
           onSubmitEditing={send}
         />
         <Pressable onPress={send} style={{ justifyContent: 'center', paddingHorizontal: 18, borderRadius: 14, backgroundColor: theme.colors.primary }}>

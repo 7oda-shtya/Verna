@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { ActivityIndicator, Pressable, Text, TextInput, View } from 'react-native';
+import React, { useRef, useState } from 'react';
+import { ActivityIndicator, Pressable, Text, View } from 'react-native';
 import { useNavigation, useRoute } from '@react-navigation/native';
 import { useDispatch, useSelector } from 'react-redux';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -10,6 +10,7 @@ import { cancelOffer, makeOffer, updateOffer } from '../../redux/slices/driver/t
 import { respondToOfferRequest } from '../../api/driver.api';
 import useTrackParty from '../../client/hooks/useTrackParty';
 import useLiveLocation from '../../client/hooks/useLiveLocation';
+import AppTextField from '../../shared/components/AppTextField';
 
 export default function TripDetails() {
   const dispatch = useDispatch<any>();
@@ -22,6 +23,7 @@ export default function TripDetails() {
 
   const [price, setPrice] = useState('');
   const [timeToReach, setTimeToReach] = useState('');
+  const timeToReachRef = useRef<{ focus: () => void } | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
   const [offerId, setOfferId] = useState<string | null>(null);
@@ -154,21 +156,24 @@ export default function TripDetails() {
           </View>
         ) : null}
 
-        <View style={{ flexDirection: 'row-reverse', gap: 8 }}>
-          <TextInput
+        <View style={{ flexDirection: 'row', gap: 8 }}>
+          <AppTextField
+            kind='amount'
             value={price}
-            onChangeText={value => setPrice(value.replace(/\D/g, ''))}
-            keyboardType='numeric'
+            onChangeText={setPrice}
             placeholder='السعر'
-            placeholderTextColor={colors.placeholder}
-            style={{ flex: 1, color: colors.textPrimary, backgroundColor: colors.surfaceElevated, borderRadius: 12, padding: 11, textAlign: 'right' }}
+            containerStyle={{ flex: 1 }}
+            returnKeyType='next'
+            onSubmitEditing={() => timeToReachRef.current?.focus()}
           />
-          <TextInput
+          <AppTextField
+            kind='text'
             value={timeToReach}
+            inputRef={(ref: { focus: () => void } | null) => { timeToReachRef.current = ref; }}
             onChangeText={setTimeToReach}
             placeholder='وقت الوصول'
-            placeholderTextColor={colors.placeholder}
-            style={{ flex: 1, color: colors.textPrimary, backgroundColor: colors.surfaceElevated, borderRadius: 12, padding: 11, textAlign: 'right' }}
+            containerStyle={{ flex: 1 }}
+            returnKeyType='done'
           />
         </View>
 

@@ -1,10 +1,11 @@
 import React, { useState } from 'react';
-import { ActivityIndicator, Image, KeyboardAvoidingView, Platform, Pressable, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Image, KeyboardAvoidingView, Platform, Pressable, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import * as ImagePicker from 'expo-image-picker';
 import { sendSupportMessageRequest } from '../../api/support.api';
 import { useTheme } from '../../theme/useTheme';
+import AppTextField from '../../shared/components/AppTextField';
 
 export default function Support({ navigation }) {
   const { theme } = useTheme();
@@ -72,15 +73,13 @@ export default function Support({ navigation }) {
           </View>
           <Text style={{ color: colors.textPrimary, fontSize: 19, fontWeight: '800', textAlign: 'center' }}>إزاي نقدر نساعدك؟</Text>
           <Text style={{ color: colors.textSecondary, textAlign: 'center', lineHeight: 21 }}>اكتب سؤالك أو المشكلة بالتفصيل وسيتم حفظها لفريق الدعم.</Text>
-          <TextInput
+          <AppTextField
+            kind='multiline'
             value={question}
             onChangeText={setQuestion}
-            multiline
             maxLength={2000}
-            textAlignVertical='top'
             placeholder='اكتب رسالتك هنا...'
-            placeholderTextColor={colors.placeholder}
-            style={{ ...theme.components.input, color: colors.textPrimary, minHeight: 170, paddingTop: 14, textAlign: 'right' }}
+            style={{ minHeight: 170, paddingTop: 14 }}
           />
           {attachment ? (
             <View style={{ position: 'relative', alignSelf: 'stretch' }}>

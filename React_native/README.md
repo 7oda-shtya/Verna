@@ -62,3 +62,12 @@ Join our community of developers creating universal apps.
 3. Start the trip from the driver device; verify the client updates to started and shows the live driver location.
 4. End the trip from the driver device; verify the client sees the completed state, the required rating prompt appears, and location sharing stops after rating.
 5. Repeat with the driver cancelling a booked trip; verify the client sees the cancellation alert and returns Home with a fresh pending trip state.
+
+## Manual OTP and RTL check
+
+1. Launch the client and driver development builds. On first launch, confirm the app reloads at most once to apply RTL, then opens with right-to-left layout on later launches.
+2. Open sign-up and verify name, username, phone, email, referral code, and password fields use the expected keyboards. Use the keyboard Next/Done actions to move through the form without dismissing it.
+3. Open forgot password, request a code, and verify resend remains disabled during the 60-second countdown. Request again after the countdown and confirm the server's cooldown response shows a countdown.
+4. Enter an OTP using both Arabic-Indic and Latin digits. Confirm digits are normalized, wrong codes show attempts remaining, and a valid code opens the password-reset screen.
+5. Try five incorrect codes and verify the code locks and cannot be reused. Request a fresh code and confirm a successful password reset returns to login.
+6. Sign in with the new password, then repeat the reset flow from the authenticated account screen. Verify errors remain visible, the keyboard does not obscure the submit action, and every numeric field accepts Arabic-Indic digits.

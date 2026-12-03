@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, Image, Modal, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Alert, Image, Modal, Pressable, ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useDispatch, useSelector } from 'react-redux';
 import * as ImagePicker from 'expo-image-picker';
@@ -7,6 +7,7 @@ import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import { Ionicons } from '@expo/vector-icons';
 import { updateProfile } from '../../redux/slices/driver/authSlice';
 import { useTheme } from '../../theme/useTheme';
+import AppTextField from '../../shared/components/AppTextField';
 
 // Mirrors src/client/screens/EditProfile.jsx, scoped down to what the driver's profile
 // endpoint accepts (name, email, avatar) — no username/phone/address fields, since drivers
@@ -31,13 +32,6 @@ export default function DriverEditProfile({ navigation }: any) {
   const [generalError, setGeneralError] = useState('');
   const [loading, setLoading] = useState(false);
   const [exitModalVisible, setExitModalVisible] = useState(false);
-  const [focusedField, setFocusedField] = useState<string | null>(null);
-
-  const getInputStyle = (field: string) => [
-    focusedField === field ? theme.components.inputFocused : theme.components.input,
-    (fieldErrors as any)[field] ? { borderColor: colors.error } : null,
-  ];
-
   const hasChanges = useMemo(
     () => avatarUri !== null || Object.keys(initialForm).some(key => (form as any)[key] !== (initialForm as any)[key]),
     [form, initialForm, avatarUri]
@@ -195,31 +189,23 @@ export default function DriverEditProfile({ navigation }: any) {
         <View style={{ gap: 14 }}>
           <View>
             <Text style={{ color: colors.textSecondary, marginBottom: 6, textAlign: 'right' }}>الاسم</Text>
-            <TextInput
+            <AppTextField
+              kind='name'
               value={form.name}
-              onChangeText={v => updateField('name', v)}
-              onFocus={() => setFocusedField('name')}
-              onBlur={() => setFocusedField(null)}
-              style={[...getInputStyle('name'), { color: colors.textPrimary, height: 52, textAlign: 'right' } as any]}
+              onChangeText={(v: string) => updateField('name', v)}
               placeholder='اكتب اسمك'
-              placeholderTextColor={colors.placeholder}
             />
           </View>
 
           <View>
             <Text style={{ color: colors.textSecondary, marginBottom: 6, textAlign: 'right' }}>البريد الإلكتروني (اختياري)</Text>
-            <TextInput
+            <AppTextField
+              kind='email'
               value={form.email}
-              onChangeText={v => updateField('email', v)}
-              onFocus={() => setFocusedField('email')}
-              onBlur={() => setFocusedField(null)}
-              keyboardType='email-address'
-              autoCapitalize='none'
-              style={[...getInputStyle('email'), { color: colors.textPrimary, height: 52, textAlign: 'right' } as any]}
+              onChangeText={(v: string) => updateField('email', v)}
               placeholder='example@mail.com'
-              placeholderTextColor={colors.placeholder}
+              error={fieldErrors.email}
             />
-            {fieldErrors.email ? <Text style={{ color: colors.error, marginTop: 4, fontSize: 12, textAlign: 'right' }}>{fieldErrors.email}</Text> : null}
           </View>
 
           <View style={{ padding: 14, borderRadius: 14, backgroundColor: colors.surfaceElevated, borderColor: colors.border, borderWidth: theme.borderWidths.subtle }}>

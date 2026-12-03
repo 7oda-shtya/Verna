@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Linking, Modal, Pressable, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Linking, Modal, Pressable, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useDispatch, useSelector } from 'react-redux';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -12,6 +12,7 @@ import { cancelTrip, clearCurrentTrip } from '../../redux/slices/client/tripSlic
 import { updateClientInfo } from '../../redux/slices/client/authSlice';
 import { cancelBookedTripRequest, endTripRequest, startTripRequest } from '../../api/driver.api';
 import { clearActiveTrip, setActiveTrip } from '../../redux/slices/driver/tripSlice';
+import AppTextField from '../components/AppTextField';
 
 const STATUS_LABELS = {
   PENDING: 'جاري البحث عن سائق',
@@ -444,7 +445,7 @@ export default function TripTrackingScreen({ route, navigation }) {
             <View style={{ flexDirection: 'row', justifyContent: 'center', gap: 9 }}>
               {[1, 2, 3, 4, 5].map(star => <Pressable key={star} onPress={() => setRating(star)} hitSlop={5}><Ionicons name={star <= rating ? 'star' : 'star-outline'} size={35} color={colors.rating} /></Pressable>)}
             </View>
-            <TextInput value={ratingComment} onChangeText={setRatingComment} placeholder='تعليق اختياري' placeholderTextColor={colors.placeholder} multiline maxLength={300} style={{ ...theme.components.input, minHeight: 90, color: colors.textPrimary, textAlign: 'right', textAlignVertical: 'top' }} />
+            <AppTextField kind='multiline' value={ratingComment} onChangeText={setRatingComment} placeholder='تعليق اختياري' maxLength={300} style={{ minHeight: 90 }} />
             <Pressable disabled={submittingFeedback || !rating} onPress={submitRating} style={{ minHeight: 48, alignItems: 'center', justifyContent: 'center', borderRadius: 14, backgroundColor: colors.primary, opacity: submittingFeedback || !rating ? 0.55 : 1 }}>
               {submittingFeedback ? <ActivityIndicator color={colors.onPrimary} /> : <Text style={{ color: colors.onPrimary, fontWeight: '800' }}>إرسال التقييم</Text>}
             </Pressable>
@@ -462,7 +463,7 @@ export default function TripTrackingScreen({ route, navigation }) {
             <View style={{ flexDirection: 'row-reverse', flexWrap: 'wrap', gap: 8 }}>
               {REPORT_REASONS.map(reason => <Pressable key={reason} onPress={() => setReportReason(reason)} style={{ paddingHorizontal: 12, paddingVertical: 9, borderRadius: 14, backgroundColor: reportReason === reason ? colors.errorMuted : colors.surfaceElevated, borderColor: reportReason === reason ? colors.error : colors.border, borderWidth: 1 }}><Text style={{ color: reportReason === reason ? colors.error : colors.textSecondary, fontWeight: '700' }}>{reason}</Text></Pressable>)}
             </View>
-            <TextInput value={reportDescription} onChangeText={setReportDescription} placeholder='وصف اختياري للمشكلة' placeholderTextColor={colors.placeholder} multiline maxLength={500} style={{ ...theme.components.input, minHeight: 100, color: colors.textPrimary, textAlign: 'right', textAlignVertical: 'top' }} />
+            <AppTextField kind='multiline' value={reportDescription} onChangeText={setReportDescription} placeholder='وصف اختياري للمشكلة' maxLength={500} style={{ minHeight: 100 }} />
             <View style={{ flexDirection: 'row-reverse', gap: 10 }}>
               <Pressable disabled={submittingFeedback} onPress={submitReport} style={{ flex: 1, minHeight: 48, alignItems: 'center', justifyContent: 'center', borderRadius: 14, backgroundColor: colors.error, opacity: submittingFeedback ? 0.6 : 1 }}>{submittingFeedback ? <ActivityIndicator color='#FFFFFF' /> : <Text style={{ color: '#FFFFFF', fontWeight: '800' }}>إرسال البلاغ</Text>}</Pressable>
               <Pressable disabled={submittingFeedback} onPress={() => setReportModalVisible(false)} style={{ flex: 1, minHeight: 48, alignItems: 'center', justifyContent: 'center', borderRadius: 14, backgroundColor: colors.surfaceElevated }}><Text style={{ color: colors.textPrimary, fontWeight: '700' }}>إلغاء</Text></Pressable>

@@ -7,13 +7,18 @@ if (!['client', 'driver'].includes(APP_VARIANT)) {
 
 const appIdentifier = isDriver ? 'com.shtya.verna.driver' : 'com.shtya.verna.client';
 const googleServicesFile = isDriver ? './google-services.driver.json' : './google-services.client.json';
+const appVersion = '1.0.0';
 
 /** @type {import('@expo/config').ExpoConfig} */
 module.exports = {
   name: isDriver ? 'Verna Driver' : 'Verna',
   slug: 'verna',
 	owner: 'shtya',
-  version: '1.0.0',
+  version: appVersion,
+  runtimeVersion: `${APP_VARIANT}-${appVersion}`,
+  updates: {
+    url: 'https://u.expo.dev/7e703bab-0ddb-44c9-8ac6-dc037eb9585f',
+  },
   orientation: 'portrait',
   scheme: isDriver ? 'verna-driver' : 'verna',
   userInterfaceStyle: 'automatic',
@@ -33,6 +38,7 @@ module.exports = {
     'expo-status-bar',
     ['expo-notifications', { icon: './assets/images/icon.png', color: '#FF6B00', defaultChannel: 'default' }],
     'expo-web-browser',
+    'expo-updates',
     'expo-background-task',
     [
       'expo-location',

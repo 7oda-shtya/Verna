@@ -1,11 +1,12 @@
 import React, { useEffect, useRef, useState } from 'react'
-import { ActivityIndicator, Pressable, SafeAreaView, Text, TextInput, View } from 'react-native'
+import { ActivityIndicator, Pressable, SafeAreaView, Text, View } from 'react-native'
 import * as Location from 'expo-location'
 import { Camera, Map as MapLibreMap, ViewAnnotation } from '@maplibre/maplibre-react-native'
 import { Ionicons } from '@expo/vector-icons'
 import { useNavigation } from '@react-navigation/native'
 import { useTheme } from '../../theme/useTheme'
 import { suggestLocationRequest } from '../../api/places.api'
+import AppTextField from '../../shared/components/AppTextField'
 
 const DEFAULT_LOCATION = { lat: 30.0444, lng: 31.2357 }
 
@@ -78,13 +79,12 @@ const SuggestPlaceScreen = () => {
       </View>
 
       <View style={{ padding: 16, gap: 10 }}>
-        <TextInput
+        <AppTextField
+          kind='name'
           value={name}
           onChangeText={value => { setName(value); setError(''); setSuccess('') }}
           placeholder='اسم المكان'
-          placeholderTextColor={colors.placeholder}
-          textAlign='right'
-          style={{ ...theme.components.input, ...theme.typography.body, color: colors.textPrimary }}
+          style={{ ...theme.typography.body }}
         />
         {error ? <Text style={{ color: colors.error, textAlign: 'right' }}>{error}</Text> : null}
         {success ? <Text style={{ color: colors.success, textAlign: 'right' }}>{success}</Text> : null}

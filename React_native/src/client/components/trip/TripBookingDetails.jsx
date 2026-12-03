@@ -1,11 +1,12 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useSelector } from 'react-redux';
 import { useTheme } from '../../../theme/useTheme';
 import DateTimePickerModal from 'react-native-modal-datetime-picker';
 import { TourTarget, useTour } from '../../../tour';
 import { VEHICLE_CATEGORIES, estimateTripPrice } from '../../utils/tripPricing';
+import AppTextField from '../../../shared/components/AppTextField';
 
 const Section = ({ title, icon, children, theme, tourId, tourStepId }) => {
 	const content = (
@@ -193,14 +194,13 @@ export default function TripBookingDetails({
 				</Section>
 
 				<Section title='ملاحظات للكابتن (اختياري)' icon='chatbox-ellipses-outline' theme={theme}>
-					<TextInput
+					<AppTextField
+						kind='multiline'
 						value={driverNotes}
 						onChangeText={onDriverNotesChange}
 						placeholder='مثال: معايا شنط سفر، يرجى الاتصال عند الوصول'
-						placeholderTextColor={colors.placeholder}
-						multiline
 						maxLength={300}
-						style={{ ...theme.components.input, ...theme.typography.body, minHeight: 90, paddingVertical: 12, color: colors.textPrimary, textAlign: 'right', textAlignVertical: 'top' }}
+						style={{ ...theme.typography.body, minHeight: 90, paddingVertical: 12 }}
 					/>
 					<Text style={{ ...theme.typography.tiny, color: colors.textMuted, textAlign: 'left' }}>{driverNotes.length}/300</Text>
 				</Section>

@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { ActivityIndicator, Animated, Easing, Modal, Pressable, Text, TextInput, useWindowDimensions, View } from 'react-native';
+import { ActivityIndicator, Animated, Easing, Modal, Pressable, Text, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import FontAwesome from '@expo/vector-icons/FontAwesome';
 import { useDispatch } from 'react-redux';
@@ -8,6 +8,7 @@ import { THEME_LIST } from '../../theme/themes';
 import { useTheme } from '../../theme/useTheme';
 import { logout } from '../../redux/slices/client/authSlice';
 import { deleteAccountRequest } from '../../api/auth.api';
+import AppTextField from '../../shared/components/AppTextField';
 
 const ConfirmationModal = ({ visible, title, description, confirmLabel, danger = false, passwordRequired = false, loading, error, onCancel, onConfirm }) => {
   const { theme } = useTheme();
@@ -20,13 +21,11 @@ const ConfirmationModal = ({ visible, title, description, confirmLabel, danger =
           <Text style={{ color: theme.colors.textPrimary, fontSize: 21, fontWeight: '800', textAlign: 'center' }}>{title}</Text>
           <Text style={{ color: theme.colors.textSecondary, textAlign: 'center', lineHeight: 21 }}>{description}</Text>
           {passwordRequired ? (
-            <TextInput
+            <AppTextField
+              kind='currentPassword'
               value={password}
               onChangeText={setPassword}
-              secureTextEntry
               placeholder='كلمة السر'
-              placeholderTextColor={theme.colors.placeholder}
-              style={{ ...theme.components.input, color: theme.colors.textPrimary, height: 52, textAlign: 'right' }}
             />
           ) : null}
           {error ? <Text style={{ color: theme.colors.error, textAlign: 'center' }}>{error}</Text> : null}

@@ -1,11 +1,12 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, FlatList, Pressable, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, FlatList, Pressable, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useDispatch, useSelector } from 'react-redux';
 import { getWalletRequests, submitRechargeRequest, submitWithdrawalRequest } from '../../api/wallet.api';
 import { useTheme } from '../../theme/useTheme';
 import { addRechargeRequest, setRechargeRequests } from '../../redux/slices/client/authSlice';
+import AppTextField from '../../shared/components/AppTextField';
 
 const statusLabels = { PENDING: 'قيد المراجعة', APPROVED: 'مقبول', REJECTED: 'مرفوض' };
 
@@ -139,20 +140,20 @@ export default function WalletRequests({ navigation }) {
               <Text style={{ color: colors.textSecondary, textAlign: 'center' }}>مبلغ السحب المحجوز قيد المراجعة</Text>
               <Text style={{ color: colors.warning, textAlign: 'center', fontSize: 20, fontWeight: '800', marginTop: 4 }}>{pendingReservedAmount} جنيه</Text>
             </View>
-            <TextInput value={amount} onChangeText={value => setAmount(value.replace(/\D/g, ''))} keyboardType='number-pad' placeholder='المبلغ' placeholderTextColor={colors.placeholder} style={{ ...theme.components.input, color: colors.textPrimary, height: 54, textAlign: 'right' }} />
-            <TextInput value={proof} onChangeText={setProof} placeholder='رقم مرجع Vodafone Cash أو التحويل البنكي' placeholderTextColor={colors.placeholder} style={{ ...theme.components.input, color: colors.textPrimary, minHeight: 54, textAlign: 'right' }} />
+            <AppTextField kind='amount' value={amount} onChangeText={setAmount} placeholder='المبلغ' />
+            <AppTextField kind='text' value={proof} onChangeText={setProof} placeholder='رقم مرجع Vodafone Cash أو التحويل البنكي' />
             {error ? <Text style={{ color: colors.error, textAlign: 'center' }}>{error}</Text> : null}
             {message ? <Text style={{ color: colors.success, textAlign: 'center' }}>{message}</Text> : null}
             <Pressable disabled={submitting} onPress={submit} style={{ ...theme.components.primaryButton, padding: 14, opacity: submitting ? 0.65 : 1 }}>
               {submitting ? <ActivityIndicator color={colors.onPrimary} /> : <Text style={{ ...theme.components.primaryButtonText, textAlign: 'center' }}>إرسال طلب الشحن</Text>}
             </Pressable>
             <Text style={{ color: colors.textPrimary, fontSize: 18, fontWeight: '800', marginTop: 8 }}>طلب سحب</Text>
-            <TextInput value={withdrawalAmount} onChangeText={value => setWithdrawalAmount(value.replace(/\D/g, ''))} keyboardType='number-pad' placeholder='مبلغ السحب' placeholderTextColor={colors.placeholder} style={{ ...theme.components.input, color: colors.textPrimary, height: 54, textAlign: 'right' }} />
+            <AppTextField kind='amount' value={withdrawalAmount} onChangeText={setWithdrawalAmount} placeholder='مبلغ السحب' />
             <Pressable onPress={() => setWithdrawalAmount(String(wallet || 0))} style={{ alignSelf: 'flex-end', paddingVertical: 5 }}><Text style={{ color: colors.primary, fontWeight: '700' }}>اسحب كل الرصيد</Text></Pressable>
             <View style={{ flexDirection: 'row-reverse', flexWrap: 'wrap', gap: 8 }}>
               {Object.entries(withdrawalLabels).map(([method, label]) => <Pressable key={method} onPress={() => setWithdrawalMethod(method)} style={{ paddingHorizontal: 10, paddingVertical: 8, borderRadius: 12, backgroundColor: withdrawalMethod === method ? colors.primaryMuted : colors.surfaceElevated, borderColor: withdrawalMethod === method ? colors.primary : colors.border, borderWidth: 1 }}><Text style={{ color: withdrawalMethod === method ? colors.primary : colors.textSecondary, fontSize: 12 }}>{label}</Text></Pressable>)}
             </View>
-            <TextInput value={destinationDetails} onChangeText={setDestinationDetails} keyboardType={withdrawalMethod === 'BANK_ACCOUNT' ? 'default' : 'phone-pad'} placeholder={destinationPlaceholders[withdrawalMethod]} placeholderTextColor={colors.placeholder} style={{ ...theme.components.input, color: colors.textPrimary, minHeight: 54, textAlign: 'right' }} />
+            <AppTextField kind={withdrawalMethod === 'BANK_ACCOUNT' ? 'text' : 'phone'} value={destinationDetails} onChangeText={setDestinationDetails} placeholder={destinationPlaceholders[withdrawalMethod]} />
             <Pressable disabled={submitting} onPress={submitWithdrawal} style={{ ...theme.components.primaryButton, padding: 14, opacity: submitting ? 0.65 : 1 }}>
               {submitting ? <ActivityIndicator color={colors.onPrimary} /> : <Text style={{ ...theme.components.primaryButtonText, textAlign: 'center' }}>إرسال طلب السحب</Text>}
             </Pressable>

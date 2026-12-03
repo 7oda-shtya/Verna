@@ -1,11 +1,12 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useRef, useState } from 'react';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
-import { ActivityIndicator, Image, Keyboard, Pressable, Text, TextInput, View, Platform, Animated, LayoutAnimation, UIManager } from 'react-native';
+import { ActivityIndicator, Image, KeyboardAvoidingView, LayoutAnimation, Platform, Pressable, ScrollView, Text, View, UIManager } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useDispatch, useSelector } from 'react-redux';
-import NeonStreaks from '../components/NeonStreaks';
 import AuthBackdrop from '../components/AuthBackdrop';
+import AppTextField from '../components/AppTextField';
+import { toLatinDigits } from '../../utils/text';
 import { useTheme } from '../../theme/useTheme';
 import { useFocusEffect } from '@react-navigation/native';
 
@@ -22,11 +23,10 @@ export default function Login({ navigation, route }) {
 	const dispatch = useDispatch();
 	const { loading, error } = useSelector(state => state.auth);
 	const { theme } = useTheme();
-
-	const [identifier, setIdentifier] = useState('');
+	const [identifier, setIdentifier] = useState(route?.params?.phone || '');
 	const [password, setPassword] = useState('');
-
 	const [fieldErrors, setFieldErrors] = useState({ phone: '', password: '' });
+	const passwordRef = useRef(null);
 
 	useFocusEffect(
 		useCallback(() => {
@@ -40,49 +40,26 @@ export default function Login({ navigation, route }) {
 
 	const errorTemplates = {
 		phoneEmpty: 'ادخل رقم الهاتف أو اسم المستخدم',
-		phoneLength: 'رقم الهاتف يجب أن يكون 10 أرقام',
 		passwordEmpty: 'ادخل كلمة المرور',
 	};
-
-	const [shiftAnim] = useState(() => new Animated.Value(0));
-
-	useEffect(() => {
-		const showEvent = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
-		const hideEvent = Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
-
-		const showSubscription = Keyboard.addListener(showEvent, () => {
-			Animated.timing(shiftAnim, { toValue: -120, duration: 250, useNativeDriver: true }).start();
-		});
-		const hideSubscription = Keyboard.addListener(hideEvent, () => {
-			Animated.timing(shiftAnim, { toValue: 0, duration: 250, useNativeDriver: true }).start();
-		});
-
-		return () => {
-			showSubscription.remove();
-			hideSubscription.remove();
-		};
-	}, [shiftAnim]);
 
 	const handleLogin = () => {
 		let valid = true;
 		let phoneErr = '';
 		let passwordErr = '';
-
-		const trimmedIdentifier = identifier.trim();
+		const trimmedIdentifier = toLatinDigits(identifier.trim());
 		const compactIdentifier = trimmedIdentifier.replace(/\s+/g, '');
-		const isPhoneIdentifier = /^\d+$/.test(compactIdentifier);
+		const isPhoneIdentifier = /^\+?\d+$/.test(compactIdentifier);
 		let normalizedIdentifier = trimmedIdentifier;
 
 		if (!trimmedIdentifier) {
 			phoneErr = errorTemplates.phoneEmpty;
 			valid = false;
 		} else if (isPhoneIdentifier) {
-			let cleanedPhone = compactIdentifier;
-			if (cleanedPhone.startsWith('0')) {
-				cleanedPhone = cleanedPhone.substring(1);
-			}
-			const egPhoneRegex = /^(10|11|12|15)\d{8}$/;
-			if (!egPhoneRegex.test(cleanedPhone)) {
+			let cleanedPhone = compactIdentifier.replace(/^\+/, '');
+			if (cleanedPhone.startsWith('20')) cleanedPhone = cleanedPhone.substring(2);
+			else if (cleanedPhone.startsWith('0')) cleanedPhone = cleanedPhone.substring(1);
+			if (!/^(10|11|12|15)\d{8}$/.test(cleanedPhone)) {
 				phoneErr = 'أدخل رقم هاتف مصري صحيح';
 				valid = false;
 			} else {
@@ -97,121 +74,96 @@ export default function Login({ navigation, route }) {
 
 		LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
 		setFieldErrors({ phone: phoneErr, password: passwordErr });
-
 		if (!valid) return;
-
 		dispatch(login({ identifier: normalizedIdentifier, password }));
 	};
 
-	const [secureTextEntry, setSecureTextEntry] = useState(true);
-	const toggleSecureEntry = () => {
-		setSecureTextEntry(!secureTextEntry);
-	};
-
 	return (
-
 		<SafeAreaView style={{ flex: 1, backgroundColor: theme.colors.background }}>
 			<StatusBar style={theme.statusBarStyle} />
-
-			<Pressable className='absolute top-16 left-4 z-20 flex-row items-center gap-1 rounded-full bg-white/10 px-3 py-2' style={{ borderColor: theme.colors.border, borderWidth: theme.borderWidths.subtle }} onPress={() => navigation.navigate('Support')}>
-				<Ionicons name='headset-outline' size={16} color='#67e8f9' />
+			<Pressable
+				className='absolute top-16 left-4 z-20 flex-row items-center gap-1 rounded-full px-3 py-2'
+				style={{ backgroundColor: theme.colors.surfaceElevated, borderColor: theme.colors.border, borderWidth: theme.borderWidths.subtle, minHeight: 44 }}
+				onPress={() => navigation.navigate('Support')}
+			>
+				<Ionicons name='headset-outline' size={16} color={theme.colors.primary} />
 				<Text style={{ ...theme.typography.subtitle, color: theme.colors.textPrimary }}>الدعم</Text>
 			</Pressable>
 
 			<AuthBackdrop>
-				<Pressable className='flex-1 justify-center items-center' onPress={Keyboard.dismiss}>
-					<Animated.View style={{ transform: [{ translateY: shiftAnim }] }} className='w-full max-w-md items-center px-6'>
-						<Image source={require('../../../assets/images/Logo.png')} resizeMode='contain' className='h-28 w-60 mb-8' />
+				<KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
+					<ScrollView contentContainerStyle={{ flexGrow: 1, justifyContent: 'center', alignItems: 'center', paddingHorizontal: 24, paddingVertical: 28 }} keyboardShouldPersistTaps='handled' keyboardDismissMode='on-drag'>
+						<View className='w-full max-w-md items-center'>
+							<Image source={require('../../../assets/images/Logo.png')} resizeMode='contain' className='h-28 w-60 mb-8' />
+							<View className='w-full px-4 py-6 rounded-2xl shadow-2xl' style={{ backgroundColor: theme.colors.overlay, borderColor: theme.colors.border, borderWidth: theme.borderWidths.subtle }}>
+								<Text className='text-center mb-6' style={{ ...theme.typography.display, color: theme.colors.textPrimary }}>سجل دخولك الآن</Text>
 
-						<View className='w-full px-4 py-6 rounded-2xl shadow-2xl' style={{ backgroundColor: theme.colors.overlay, borderColor: theme.colors.border, borderWidth: theme.borderWidths.subtle }}>
-							<Text className='text-center mb-6' style={{ ...theme.typography.display, color: theme.colors.textPrimary }}>سجل دخولك الآن</Text>
+								{error ? (
+									<View className='mb-4 rounded-xl px-3 py-2' style={{ backgroundColor: theme.colors.errorMuted, borderColor: theme.colors.error, borderWidth: theme.borderWidths.subtle }}>
+										<Text className='text-center' style={{ ...theme.typography.caption, color: theme.colors.error }}>{error}</Text>
+									</View>
+								) : null}
+								{route?.params?.confirmation ? (
+									<View className='mb-4 rounded-xl px-3 py-2' style={{ backgroundColor: theme.colors.primaryMuted }}>
+										<Text className='text-center' style={{ ...theme.typography.caption, color: theme.colors.success }}>{route.params.confirmation}</Text>
+									</View>
+								) : null}
 
-							{error ? (
-								<View className='mb-4 rounded-xl bg-red-500/10 px-3 py-2' style={{ borderColor: theme.colors.error, borderWidth: theme.borderWidths.subtle }}>
-									<Text className='text-center text-red-400' style={theme.typography.caption}>{error}</Text>
-								</View>
-							) : null}
-							{route?.params?.confirmation ? (
-								<View className='mb-4 rounded-xl px-3 py-2' style={{ backgroundColor: theme.colors.primaryMuted }}>
-									<Text className='text-center' style={{ ...theme.typography.caption, color: theme.colors.success }}>{route.params.confirmation}</Text>
-								</View>
-							) : null}
-
-							<View className='flex-row justify-between items-center mb-2 px-1'>
-								<Text className='text-white/80' style={theme.typography.subtitle}>رقم الهاتف أو اسم المستخدم</Text>
-								{fieldErrors.phone ? <Text className='text-red-400' style={theme.typography.caption}>{fieldErrors.phone}</Text> : null}
-							</View>
-
-							<View className='relative flex-row items-center overflow-visible rounded-2xl bg-zinc-900/80 px-3 py-3 mb-5' style={{ borderColor: fieldErrors.phone ? theme.colors.error : theme.colors.borderFocused, borderWidth: theme.borderWidths.subtle }}>
-								<Ionicons name='person-outline' size={18} color={fieldErrors.phone ? '#f87171' : '#67e8f9'} />
-								<TextInput
-									placeholder='ادخل رقم الهاتف أو اسم المستخدم'
-									placeholderTextColor='rgba(255,255,255,0.38)'
-									keyboardType='default'
-									autoCapitalize='none'
-									autoCorrect={false}
-									textAlign='right'
+								<AppTextField
+									kind='username'
+									label='رقم الهاتف أو اسم المستخدم'
+									icon='person-outline'
 									value={identifier}
 									onChangeText={text => {
-										setIdentifier(text);
-										if (fieldErrors.phone) {
-											LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
-											setFieldErrors(prev => ({ ...prev, phone: '' }));
-										}
+										setIdentifier(toLatinDigits(text));
+										if (fieldErrors.phone) setFieldErrors(current => ({ ...current, phone: '' }));
 										if (error) dispatch(clearAuthError());
 									}}
-									style={theme.typography.body}
-									className='outline-none flex-1 text-white mr-3'
+									placeholder='ادخل رقم الهاتف أو اسم المستخدم'
+									error={fieldErrors.phone}
+									returnKeyType='next'
+									onSubmitEditing={() => passwordRef.current?.focus()}
+									style={{ backgroundColor: theme.colors.inputBackground }}
 								/>
-								{!fieldErrors.phone && <NeonStreaks width={100} height={100} color='#22D3EE' style={{ left: -60, top: -20 }} />}
-							</View>
-
-							<View className='flex-row justify-between items-center mb-2 px-1'>
-								<Text className='text-left text-white/80' style={theme.typography.subtitle}>كلمة المرور</Text>
-								{fieldErrors.password ? <Text className='text-red-400' style={theme.typography.caption}>{fieldErrors.password}</Text> : null}
-							</View>
-
-							<View className='flex-row items-center rounded-2xl bg-zinc-900/80 px-3 py-3' style={{ borderColor: fieldErrors.password ? theme.colors.error : theme.colors.border, borderWidth: theme.borderWidths.subtle }}>
-								<Ionicons name='lock-closed-outline' size={18} color={fieldErrors.password ? '#f87171' : 'rgba(255,255,255,0.7)'} />
-								<TextInput
-									placeholder='••••••••'
-									placeholderTextColor='rgba(255,255,255,0.38)'
-									secureTextEntry={secureTextEntry}
-									textAlign='right'
+								<AppTextField
+									kind='password'
+									label='كلمة المرور'
+									inputRef={passwordRef}
 									value={password}
 									onChangeText={text => {
 										setPassword(text);
-										if (fieldErrors.password) {
-											LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
-											setFieldErrors(prev => ({ ...prev, password: '' }));
-										}
+										if (fieldErrors.password) setFieldErrors(current => ({ ...current, password: '' }));
 										if (error) dispatch(clearAuthError());
 									}}
-									style={theme.typography.body}
-									className='outline-none flex-1 text-white mx-3'
+									placeholder='••••••••'
+									error={fieldErrors.password}
+									returnKeyType='done'
+									onSubmitEditing={handleLogin}
+									containerStyle={{ marginTop: 16 }}
 								/>
-								<Pressable onPress={toggleSecureEntry}>
-									<Ionicons name={secureTextEntry ? 'eye-outline' : 'eye-off-outline'} size={18} color='rgba(255,255,255,0.7)' />
+
+								<Pressable onPress={handleLogin} disabled={loading} className='relative mt-6 overflow-hidden rounded-2xl py-4' style={{ backgroundColor: theme.colors.primary, minHeight: 48, opacity: loading ? 0.7 : 1 }}>
+									{loading ? <ActivityIndicator color={theme.colors.onPrimary} /> : <Text className='text-center' style={{ ...theme.typography.subtitle, color: theme.colors.onPrimary }}>تسجيل الدخول</Text>}
+								</Pressable>
+
+								<Pressable
+									onPress={() => navigation.navigate('ForgotPassword')}
+									hitSlop={14}
+									style={{ minHeight: 48, paddingVertical: 12, marginTop: 12, alignItems: 'center', justifyContent: 'center', borderRadius: 12, backgroundColor: theme.colors.primaryMuted }}
+								>
+									<Text style={{ color: theme.colors.primary, fontWeight: '700', textDecorationLine: 'underline' }}>نسيت كلمة المرور؟</Text>
 								</Pressable>
 							</View>
 
-							<Pressable onPress={handleLogin} disabled={loading} className='relative mt-6 overflow-hidden rounded-2xl bg-lime-400 py-4' style={{ opacity: loading ? 0.7 : 1 }}>
-								{loading ? <ActivityIndicator color='#000' /> : <Text className='text-center text-zinc-950' style={theme.typography.subtitle}>تسجيل الدخول</Text>}
-							</Pressable>
-
-							<Pressable className='mt-4' onPress={() => navigation.navigate('ForgotPassword')}>
-								<Text className='text-center text-white/90 underline'>نسيت كلمة المرور؟</Text>
-							</Pressable>
+							<View className='mt-6 flex-row items-center justify-center gap-2'>
+								<Text style={{ ...theme.typography.subtitle, color: theme.colors.textSecondary }}>ليس لديك حساب؟</Text>
+								<Pressable onPress={() => navigation.navigate('SignUp')} hitSlop={8}>
+									<Text style={{ color: theme.colors.primary, fontWeight: '700', textDecorationLine: 'underline' }}>إنشاء حساب</Text>
+								</Pressable>
+							</View>
 						</View>
-
-						<View className='mt-6 flex-row items-center justify-center gap-2'>
-							<Text style={{ ...theme.typography.subtitle, color: theme.colors.textSecondary }}>ليس لديك حساب؟</Text>
-							<Pressable onPress={() => navigation.navigate('SignUp')}>
-								<Text className='text-white font-bold underline'>إنشاء حساب</Text>
-							</Pressable>
-						</View>
-					</Animated.View>
-				</Pressable>
+					</ScrollView>
+				</KeyboardAvoidingView>
 			</AuthBackdrop>
 		</SafeAreaView>
 	);

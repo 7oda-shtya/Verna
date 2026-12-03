@@ -1,29 +1,36 @@
-import rateLimit, { ipKeyGenerator } from 'express-rate-limit';
+import rateLimit from 'express-rate-limit';
 
-// Matches errorHandler.middleware.js's response shape so the frontend's existing
-// `error.response?.data?.message` handling works the same way for 429s as any other ApiError.
-const rateLimitHandler = message => (req, res) => {
-	res.status(429).json({ success: false, message, field: null, details: null });
+export const rateLimitHandler = (req, res) => {
+	const retryAfterSeconds = Math.max(1, Math.ceil(((req.rateLimit?.resetTime?.getTime?.() || Date.now()) - Date.now()) / 1000));
+	const minutes = String(Math.floor(retryAfterSeconds / 60)).padStart(2, '0');
+	const seconds = String(retryAfterSeconds % 60).padStart(2, '0');
+	res.status(429).json({
+		success: false,
+		message: `حاول بعد ${minutes}:${seconds}`,
+		field: 'RATE_LIMITED',
+		details: { retryAfterSeconds },
+	});
 };
 
 // Unauthenticated route — keyed by phone number (the thing actually being protected from abuse)
 // with an IP fallback so an empty/malformed phone can't dodge the limit entirely.
 export const otpRequestLimiter = rateLimit({
 	windowMs: 60 * 60 * 1000,
-	limit: 3,
+	limit: 5,
 	standardHeaders: true,
 	legacyHeaders: false,
-	keyGenerator: req => req.body?.phone || ipKeyGenerator(req.ip),
-	handler: rateLimitHandler('عدد كبير من طلبات رمز التحقق لنفس الرقم، حاول تاني بعد شوية'),
+	keyGenerator: req => `${req.body?.phone || 'unknown'}:${req.body?.role || 'unknown'}`,
+	handler: rateLimitHandler,
 });
 
 export const otpSensitiveLimiter = rateLimit({
 	windowMs: 15 * 60 * 1000,
-	limit: 5,
+	limit: 8,
 	standardHeaders: true,
 	legacyHeaders: false,
-	keyGenerator: req => `${req.body?.phone || 'unknown'}:${ipKeyGenerator(req.ip)}`,
-	handler: rateLimitHandler('محاولات كثيرة لرمز التحقق، حاول مرة أخرى بعد شوية'),
+	skipSuccessfulRequests: true,
+	keyGenerator: req => `${req.body?.phone || 'unknown'}:${req.body?.role || 'unknown'}:${req.baseUrl}${req.route?.path || req.path}`,
+	handler: rateLimitHandler,
 });
 
 export const adminLoginLimiter = rateLimit({
@@ -32,7 +39,7 @@ export const adminLoginLimiter = rateLimit({
 	standardHeaders: true,
 	legacyHeaders: false,
 	keyGenerator: req => `${req.body?.phone || 'unknown'}:${ipKeyGenerator(req.ip)}`,
-	handler: rateLimitHandler('محاولات كثيرة لتسجيل الدخول، حاول مرة أخرى بعد شوية'),
+	handler: rateLimitHandler,
 });
 
 // Mounted after `authenticate`, so req.user is always set here.
@@ -42,7 +49,7 @@ export const placesSearchLimiter = rateLimit({
 	standardHeaders: true,
 	legacyHeaders: false,
 	keyGenerator: req => req.user.id,
-	handler: rateLimitHandler('عدد كبير من طلبات البحث، حاول تاني بعد شوية'),
+	handler: rateLimitHandler,
 });
 
 export const clientTripRequestLimiter = rateLimit({
@@ -51,5 +58,5 @@ export const clientTripRequestLimiter = rateLimit({
 	standardHeaders: true,
 	legacyHeaders: false,
 	keyGenerator: req => req.user.id,
-	handler: rateLimitHandler('عدد كبير من طلبات الرحلات، حاول تاني بعد شوية'),
+	handler: rateLimitHandler,
 });

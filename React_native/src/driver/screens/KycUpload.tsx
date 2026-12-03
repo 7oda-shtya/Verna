@@ -1,11 +1,12 @@
 import React, { useMemo, useState } from 'react';
-import { ActivityIndicator, Alert, Image, KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Alert, Image, KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
 import { useDispatch, useSelector } from 'react-redux';
 import { useTheme } from '../../theme/useTheme';
 import { updateKyc } from '../../redux/slices/driver/authSlice';
+import AppTextField from '../../shared/components/AppTextField';
 
 const LICENSE_ID_DOCS = [
   { key: 'license', label: 'رخصة القيادة', existingUrl: (user: any) => user.driverLicense },
@@ -130,27 +131,26 @@ export function KycDocumentsForm({ onSaved, onSkip }: { onSaved?: () => void; on
           <Ionicons name='car-outline' size={18} color={colors.primary} />
           <Text style={{ ...theme.typography.subtitle, color: colors.textPrimary }}>بيانات السيارة</Text>
         </View>
-        <TextInput
+        <AppTextField
+          kind='text'
           value={model}
           onChangeText={setModel}
           placeholder='موديل السيارة'
-          placeholderTextColor={colors.placeholder}
-          style={{ ...theme.components.input, paddingVertical: 12, textAlign: 'right' }}
+          returnKeyType='next'
         />
-        <TextInput
+        <AppTextField
+          kind='plate'
           value={plateNumber}
           onChangeText={setPlateNumber}
           placeholder='رقم اللوحة'
-          placeholderTextColor={colors.placeholder}
-          style={{ ...theme.components.input, paddingVertical: 12, textAlign: 'right' }}
+          returnKeyType='next'
         />
-        <TextInput
+        <AppTextField
+          kind='integer'
           value={seats}
-          onChangeText={value => setSeats(value.replace(/\D/g, '').slice(0, 1))}
+          onChangeText={(value: string) => setSeats(value.slice(0, 1))}
           placeholder='عدد المقاعد (1–8)'
-          placeholderTextColor={colors.placeholder}
-          keyboardType='number-pad'
-          style={{ ...theme.components.input, paddingVertical: 12, textAlign: 'right' }}
+          returnKeyType='done'
         />
       </View>
 

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { ActivityIndicator, Alert, Image, Modal, Pressable, ScrollView, Text, TextInput, View } from 'react-native'
+import { ActivityIndicator, Alert, Image, Modal, Pressable, ScrollView, Text, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { useDispatch, useSelector } from 'react-redux'
 import * as ImagePicker from 'expo-image-picker'
@@ -7,6 +7,7 @@ import { ImageManipulator, SaveFormat } from 'expo-image-manipulator'
 import { Ionicons } from '@expo/vector-icons'
 import { updateProfile } from '../../redux/slices/client/authSlice'
 import { useTheme } from '../../theme/useTheme'
+import AppTextField from '../../shared/components/AppTextField'
 
 const EditProfile = ({ navigation }) => {
 	const dispatch = useDispatch()
@@ -33,13 +34,6 @@ const EditProfile = ({ navigation }) => {
 	const [generalError, setGeneralError] = useState('')
 	const [loading, setLoading] = useState(false)
 	const [exitModalVisible, setExitModalVisible] = useState(false)
-	const [focusedField, setFocusedField] = useState(null)
-
-	const getInputStyle = field => [
-		focusedField === field ? theme.components.inputFocused : theme.components.input,
-		fieldErrors[field] ? { borderColor: colors.error } : null,
-	]
-
 	const hasChanges = useMemo(
 		() => avatarUri !== null || Object.keys(initialForm).some(key => form[key] !== initialForm[key]),
 		[form, initialForm, avatarUri]
@@ -246,110 +240,76 @@ const EditProfile = ({ navigation }) => {
 				<View className='flex flex-col gap-4'>
 					<View>
 						<Text className='text-xs mb-1.5 mr-1' style={{ color: colors.textSecondary }}>الاسم</Text>
-						<TextInput
+						<AppTextField
+							kind='name'
 							value={form.name}
 							onChangeText={value => updateField('name', value)}
-							onFocus={() => setFocusedField('name')}
-							onBlur={() => setFocusedField(null)}
-							className='w-full rounded-xl px-4 py-3 text-sm'
-							style={getInputStyle('name')}
 							placeholder='الاسم'
-							placeholderTextColor={colors.placeholder}
 						/>
 					</View>
 
 					<View>
 						<Text className='text-xs mb-1.5 mr-1' style={{ color: colors.textSecondary }}>اسم المستخدم</Text>
-						<TextInput
+						<AppTextField
+							kind='username'
 							value={form.username}
 							onChangeText={value => updateField('username', value)}
-							onFocus={() => setFocusedField('username')}
-							onBlur={() => setFocusedField(null)}
-							autoCapitalize='none'
-							autoCorrect={false}
-							className='w-full rounded-xl px-4 py-3 text-sm'
-							style={getInputStyle('username')}
 							placeholder='اسم المستخدم'
-							placeholderTextColor={colors.placeholder}
+							error={fieldErrors.username}
 						/>
-						{fieldErrors.username ? <Text className='text-xs mt-1 text-right' style={{ color: colors.error }}>{fieldErrors.username}</Text> : null}
 					</View>
 
 					<View>
 						<Text className='text-xs mb-1.5 mr-1' style={{ color: colors.textSecondary }}>البريد الإلكتروني</Text>
-						<TextInput
+						<AppTextField
+							kind='email'
 							value={form.email}
 							onChangeText={value => updateField('email', value)}
-							onFocus={() => setFocusedField('email')}
-							onBlur={() => setFocusedField(null)}
-							keyboardType='email-address'
-							autoCapitalize='none'
-							className='w-full rounded-xl px-4 py-3 text-sm'
-							style={getInputStyle('email')}
 							placeholder='البريد الإلكتروني'
-							placeholderTextColor={colors.placeholder}
+							error={fieldErrors.email}
 						/>
-						{fieldErrors.email ? <Text className='text-xs mt-1 text-right' style={{ color: colors.error }}>{fieldErrors.email}</Text> : null}
 					</View>
 
 					<View>
 						<Text className='text-xs mb-1.5 mr-1' style={{ color: colors.textSecondary }}>رقم الهاتف</Text>
-						<TextInput
+						<AppTextField
+							kind='phone'
 							value={form.phone}
 							onChangeText={value => updateField('phone', value)}
-							onFocus={() => setFocusedField('phone')}
-							onBlur={() => setFocusedField(null)}
-							keyboardType='phone-pad'
-							className='w-full rounded-xl px-4 py-3 text-sm'
-							style={[...getInputStyle('phone'), { writingDirection: 'ltr', textAlign: 'left' }]}
 							placeholder='+201xxxxxxxxx'
-							placeholderTextColor={colors.placeholder}
+							error={fieldErrors.phone}
 						/>
-						{fieldErrors.phone ? <Text className='text-xs mt-1 text-right' style={{ color: colors.error }}>{fieldErrors.phone}</Text> : null}
 					</View>
 
 					<View>
 						<Text className='text-xs mb-1.5 mr-1' style={{ color: colors.textSecondary }}>العمر</Text>
-						<TextInput
+						<AppTextField
+							kind='integer'
 							value={form.old}
-							onChangeText={value => updateField('old', value.replace(/[^0-9]/g, ''))}
-							onFocus={() => setFocusedField('old')}
-							onBlur={() => setFocusedField(null)}
-							keyboardType='number-pad'
+							onChangeText={value => updateField('old', value)}
 							maxLength={3}
-							className='w-full rounded-xl px-4 py-3 text-sm'
-							style={getInputStyle('old')}
 							placeholder='العمر'
-							placeholderTextColor={colors.placeholder}
+							error={fieldErrors.old}
 						/>
-						{fieldErrors.old ? <Text className='text-xs mt-1 text-right' style={{ color: colors.error }}>{fieldErrors.old}</Text> : null}
 					</View>
 
 					<View>
 						<Text className='text-xs mb-1.5 mr-1' style={{ color: colors.textSecondary }}>العنوان (المنزل)</Text>
-						<TextInput
+						<AppTextField
+							kind='text'
 							value={form.homeAddress}
 							onChangeText={value => updateField('homeAddress', value)}
-							onFocus={() => setFocusedField('homeAddress')}
-							onBlur={() => setFocusedField(null)}
-							className='w-full rounded-xl px-4 py-3 text-sm'
-							style={getInputStyle('homeAddress')}
 							placeholder='العنوان (المنزل)'
-							placeholderTextColor={colors.placeholder}
 						/>
 					</View>
 
 					<View>
 						<Text className='text-xs mb-1.5 mr-1' style={{ color: colors.textSecondary }}>العنوان (العمل)</Text>
-						<TextInput
+						<AppTextField
+							kind='text'
 							value={form.officeAddress}
 							onChangeText={value => updateField('officeAddress', value)}
-							onFocus={() => setFocusedField('officeAddress')}
-							onBlur={() => setFocusedField(null)}
-							className='w-full rounded-xl px-4 py-3 text-sm'
-							style={getInputStyle('officeAddress')}
 							placeholder='العنوان (العمل)'
-							placeholderTextColor={colors.placeholder}
 						/>
 					</View>
 

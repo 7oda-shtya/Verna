@@ -7,7 +7,6 @@ import {
 	SafeAreaView,
 	ScrollView,
 	Text,
-	TextInput,
 	View,
 } from 'react-native'
 import AsyncStorage from '@react-native-async-storage/async-storage'
@@ -23,6 +22,7 @@ import {
 	updateSavedPlaceRequest,
 	updateSavedTripRequest,
 } from '../../api/favorites.api'
+import AppTextField from '../../shared/components/AppTextField'
 import {
 	removeSavedPlaceFromStore,
 	removeSavedTripFromStore,
@@ -378,22 +378,18 @@ const Favorites = ({ navigation }) => {
 							<Text className='text-lg font-bold' style={{ color: colors.textPrimary }}>تعديل المفضلة</Text>
 							<Pressable onPress={() => setEditItem(null)}><Ionicons name='close' size={24} color={colors.iconInactive} /></Pressable>
 						</View>
-						<TextInput
+						<AppTextField
+							kind='text'
 							value={editName}
 							onChangeText={setEditName}
 							placeholder='الاسم'
-							placeholderTextColor={colors.placeholder}
-							className='py-3 text-sm'
-							style={theme.components.inputFocused}
 						/>
 						{editItem?.type === 'place' ? (
-							<TextInput
+							<AppTextField
+								kind='text'
 								value={editAddress}
 								onChangeText={setEditAddress}
 								placeholder='العنوان'
-								placeholderTextColor={colors.placeholder}
-								className='py-3 text-sm'
-								style={theme.components.input}
 							/>
 						) : null}
 						<View className='flex-row flex-wrap gap-2'>

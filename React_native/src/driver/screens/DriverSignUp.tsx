@@ -1,9 +1,10 @@
 import React, { useState } from 'react';
-import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, TextInput } from 'react-native';
+import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, Text } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useDispatch, useSelector } from 'react-redux';
 import { register } from '../../redux/slices/driver/authSlice';
 import { useTheme } from '../../theme/useTheme';
+import AppTextField from '../../shared/components/AppTextField';
 
 const fields = [
   ['name', 'الاسم بالكامل'], ['username', 'اسم المستخدم'], ['phone', 'رقم الهاتف'],
@@ -30,7 +31,6 @@ export default function DriverSignUp({ navigation }: any) {
     try { await (dispatch as any)((register as any)({ ...values, phone: `+20${digits}`, password })).unwrap(); }
     catch (requestError: any) { setError(requestError?.message || 'تعذر إنشاء الحساب.'); }
   };
-  const inputStyle = { color: theme.colors.textPrimary, backgroundColor: theme.colors.surfaceElevated, borderRadius: 12, padding: 13, textAlign: 'right' as const };
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: theme.colors.background }}>
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : 'height'} keyboardVerticalOffset={Platform.OS === 'ios' ? 8 : 0}>
@@ -44,19 +44,16 @@ export default function DriverSignUp({ navigation }: any) {
           <Text style={{ ...theme.typography.body, color: theme.colors.textSecondary, textAlign: 'center', marginBottom: 8 }}>أكمل بيانات حسابك الآن، وبيانات السيارة والمستندات من شاشة الملف لاحقًا.</Text>
           {(error || serverError) ? <Text style={{ ...theme.typography.caption, color: theme.colors.error, textAlign: 'center' }}>{error || serverError}</Text> : null}
           {fields.map(([key, label]) => (
-            <TextInput
+            <AppTextField
               key={key}
+              kind={key === 'phone' ? 'phone' : key === 'email' ? 'email' : key === 'username' ? 'username' : key === 'referralCode' ? 'code' : 'name'}
               value={values[key] || ''}
-              onChangeText={value => setValues(current => ({ ...current, [key]: value }))}
+              onChangeText={(value: string) => setValues(current => ({ ...current, [key]: value }))}
               placeholder={label}
-              placeholderTextColor={theme.colors.placeholder}
-              keyboardType={key === 'phone' ? 'phone-pad' : key === 'email' ? 'email-address' : 'default'}
-              autoCapitalize={key === 'email' || key === 'username' ? 'none' : key === 'referralCode' ? 'characters' : 'words'}
-              style={inputStyle}
             />
           ))}
-          <TextInput value={password} onChangeText={setPassword} placeholder='كلمة المرور' placeholderTextColor={theme.colors.placeholder} secureTextEntry style={inputStyle} />
-          <TextInput value={confirmation} onChangeText={setConfirmation} placeholder='تأكيد كلمة المرور' placeholderTextColor={theme.colors.placeholder} secureTextEntry style={inputStyle} />
+          <AppTextField kind='newPassword' value={password} onChangeText={setPassword} placeholder='كلمة المرور' />
+          <AppTextField kind='newPassword' value={confirmation} onChangeText={setConfirmation} placeholder='تأكيد كلمة المرور' />
           <Pressable onPress={submit} disabled={loading} style={{ alignItems: 'center', padding: 15, borderRadius: 12, backgroundColor: theme.colors.primary, opacity: loading ? .6 : 1 }}>
             {loading ? <ActivityIndicator color={theme.colors.onPrimary} /> : <Text style={{ ...theme.typography.subtitle, color: theme.colors.onPrimary, fontWeight: '800' }}>إنشاء الحساب</Text>}
           </Pressable>

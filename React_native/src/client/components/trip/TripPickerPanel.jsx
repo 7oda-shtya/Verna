@@ -1,9 +1,10 @@
 import { useState, useEffect } from 'react'
-import { View, Text, Pressable, TextInput, ActivityIndicator } from 'react-native'
+import { View, Text, Pressable, ActivityIndicator } from 'react-native'
 import Ionicons from '@expo/vector-icons/Ionicons'
 import { searchPlaceRequest } from '../../services/place.service'
 import { useTheme } from '../../../theme/useTheme'
 import { TourTarget } from '../../../tour'
+import AppTextField from '../../../shared/components/AppTextField'
 
 const SearchBox = ({ active, onSelect }) => {
 	const [query, setQuery] = useState('')
@@ -52,13 +53,12 @@ const SearchBox = ({ active, onSelect }) => {
 	return (
 		<View className='px-3 py-2' style={{ backgroundColor: colors.surface, borderTopColor: colors.divider, borderTopWidth: theme.borderWidths.subtle }}>
 			<View className='relative justify-center'>
-				<TextInput
+				<AppTextField
+					kind='text'
 					value={query}
 					onChangeText={setQuery}
 					placeholder='اكتب اسم المكان، أو حدد من الخريطة مباشرة'
-					placeholderTextColor={colors.placeholder}
-					className='rounded-lg px-3 py-2 pl-9'
-					style={{ ...theme.components.input, ...theme.typography.body }}
+					style={{ ...theme.typography.body }}
 				/>
 				{loading && (
 					<ActivityIndicator size='small' color={colors.primary} className='absolute left-3' />
