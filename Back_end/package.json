@@ -17,7 +17,7 @@
 	"dependencies": {
 		"@prisma/adapter-neon": "^7.8.0",
 		"@prisma/client": "^7.8.0",
-		"baileys": "^7.0.0-rc14",
+		"baileys": "^7.0.1",
 		"bcryptjs": "^3.0.3",
 		"cloudinary": "^1.41.3",
 		"cors": "^2.8.5",

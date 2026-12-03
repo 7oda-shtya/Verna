@@ -1,5 +1,6 @@
 import { rm } from 'node:fs/promises';
-import { DisconnectReason, Browsers, makeWASocket, useMultiFileAuthState } from 'baileys';
+import { DisconnectReason, Browsers, fetchLatestBaileysVersion, makeWASocket, useMultiFileAuthState } from 'baileys';
+import { DEFAULT_CONNECTION_CONFIG } from 'baileys/lib/Defaults/index.js';
 import qrcode from 'qrcode-terminal';
 
 const AUTH_FOLDER =
@@ -14,6 +15,9 @@ let connected = false;
 let initializing = null;
 let reconnectTimer = null;
 let lastQr = null;
+let lastDisconnectCode = null;
+let lastDisconnectAt = null;
+let lastDisconnectMessage = null;
 
 const getDisconnectCode = error => error?.output?.statusCode || error?.data?.statusCode || error?.statusCode;
 
@@ -35,8 +39,21 @@ export const initializeWhatsApp = async () => {
 
   initializing = (async () => {
     const { state, saveCreds } = await useMultiFileAuthState(AUTH_FOLDER);
+    let version = DEFAULT_CONNECTION_CONFIG.version;
+    try {
+      const latestVersion = await fetchLatestBaileysVersion();
+      if (latestVersion.error) {
+        console.warn('تعذر جلب إصدار WhatsApp الأحدث؛ سيتم استخدام الإصدار المرفق مع Baileys:', latestVersion.error.message || latestVersion.error);
+      } else {
+        version = latestVersion.version;
+      }
+    } catch (error) {
+      console.warn('تعذر جلب إصدار WhatsApp الأحدث؛ سيتم استخدام الإصدار المرفق مع Baileys:', error.message);
+    }
+
     const socket = makeWASocket({
       auth: state,
+      version,
       syncFullHistory: false,
       markOnlineOnConnect: false,
       browser: Browsers.windows('Verna'),
@@ -64,6 +81,13 @@ export const initializeWhatsApp = async () => {
       connected = false;
       sock = null;
       const disconnectCode = getDisconnectCode(lastDisconnect?.error);
+      lastDisconnectCode = disconnectCode || null;
+      lastDisconnectAt = new Date();
+      lastDisconnectMessage = lastDisconnect?.error?.message || null;
+      console.warn('WhatsApp disconnected:', {
+        code: lastDisconnectCode,
+        message: lastDisconnectMessage,
+      });
       if (disconnectCode === DisconnectReason.loggedOut) {
         console.warn('تم تسجيل خروج جلسة WhatsApp؛ سيتم طلب QR جديد.');
         await rm(AUTH_FOLDER, { recursive: true, force: true });
@@ -109,4 +133,10 @@ export const sendWhatsAppMessage = async (phoneNumber, message) => {
   }
 };
 
-export const getWhatsAppStatus = () => ({ connected, qr: lastQr });
+export const getWhatsAppStatus = () => ({
+  connected,
+  qr: lastQr,
+  lastDisconnectCode,
+  lastDisconnectAt,
+  lastDisconnectMessage,
+});

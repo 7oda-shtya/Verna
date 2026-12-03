@@ -12,6 +12,7 @@ const googleServicesFile = isDriver ? './google-services.driver.json' : './googl
 module.exports = {
   name: isDriver ? 'Verna Driver' : 'Verna',
   slug: 'verna',
+	owner: 'shtya',
   version: '1.0.0',
   orientation: 'portrait',
   scheme: isDriver ? 'verna-driver' : 'verna',
@@ -52,6 +53,6 @@ module.exports = {
   experiments: { reactCompiler: true },
   extra: {
     appVariant: APP_VARIANT,
-    eas: { projectId: 'ce4d462e-34b5-44d0-8eaa-9361455e2a87' },
+    eas: { projectId: '7e703bab-0ddb-44c9-8ac6-dc037eb9585f' },
   },
 };

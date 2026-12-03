@@ -10,13 +10,23 @@ router.get('/qr', async (req, res) => {
     return res.sendStatus(404);
   }
 
-  const { connected, qr } = getWhatsAppStatus();
+  const { connected, qr, lastDisconnectCode, lastDisconnectAt, lastDisconnectMessage } = getWhatsAppStatus();
 
   if (connected) {
     return res.send('<h2 style="font-family:sans-serif">واتساب متصل بالفعل ✅</h2>');
   }
   if (!qr) {
-    return res.send('<h2 style="font-family:sans-serif">مفيش QR جاهز دلوقتي، جرّب Refresh بعد ثواني</h2>');
+    const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, character => ({
+      '&': '&amp;',
+      '<': '&lt;',
+      '>': '&gt;',
+      '"': '&quot;',
+      "'": '&#39;',
+    })[character]);
+    const disconnectDetails = lastDisconnectCode || lastDisconnectMessage || lastDisconnectAt
+      ? `<p>آخر كود فصل: ${escapeHtml(lastDisconnectCode || 'غير متاح')} — ${escapeHtml(lastDisconnectMessage || 'لا توجد رسالة')} — ${escapeHtml(lastDisconnectAt ? new Date(lastDisconnectAt).toLocaleString('ar-EG') : 'غير متاح')}</p>`
+      : '';
+    return res.send(`<h2 style="font-family:sans-serif">مفيش QR جاهز دلوقتي، جرّب Refresh بعد ثواني</h2>${disconnectDetails}`);
   }
 
   const imageData = await QRCode.toDataURL(qr, { width: 300, margin: 1 });
