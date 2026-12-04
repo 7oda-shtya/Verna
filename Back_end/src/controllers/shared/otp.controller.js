@@ -62,7 +62,7 @@ export const requestOtp = catchAsync(async (req, res) => {
   if (!user) throw new ApiError(404, 'الحساب غير موجود');
 
   const result = await prisma.$transaction(async tx => {
-    await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${`${phone}|${role}|${purpose}`}))`;
+    await tx.$queryRaw`SELECT 1 AS locked FROM (SELECT pg_advisory_xact_lock(hashtext(${`${phone}|${role}|${purpose}`}))) AS lock_row`;
     const now = new Date();
     const latestOtp = await tx.otpCode.findFirst({
       where: { phone, role, purpose },
