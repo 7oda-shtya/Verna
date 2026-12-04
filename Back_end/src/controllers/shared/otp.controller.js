@@ -86,28 +86,33 @@ export const requestOtp = catchAsync(async (req, res) => {
     const newOtp = await tx.otpCode.create({
       data: { phone, role, purpose, codeHash: hashOtp(code), expiresAt: new Date(now.getTime() + OTP_TTL_MS) },
     });
+    return { alreadySent: false, newOtp, code };
+  }, { timeout: 10000 });
+
+  if (!result.alreadySent) {
     let delivery;
     try {
-      delivery = await sendWhatsAppMessage(phone, `كود التأكيد بتاعك هو: ${code}`);
-    } catch (error) {
-      await tx.otpCode.delete({ where: { id: newOtp.id } });
+      delivery = await sendWhatsAppMessage(phone, `كود التأكيد بتاعك هو: ${result.code}`);
+    } catch {
+      await prisma.otpCode.delete({ where: { id: result.newOtp.id } });
       throw new ApiError(503, 'تعذر إرسال رمز التحقق عبر WhatsApp، حاول مرة أخرى');
     }
     if (!delivery.success) {
-      await tx.otpCode.delete({ where: { id: newOtp.id } });
+      await prisma.otpCode.delete({ where: { id: result.newOtp.id } });
       throw new ApiError(503, 'تعذر إرسال رمز التحقق عبر WhatsApp، حاول مرة أخرى');
     }
 
-    await tx.otpCode.updateMany({
-      where: { phone, role, purpose, id: { not: newOtp.id } },
-      data: { expiresAt: now, verifiedAt: null },
+    await prisma.otpCode.updateMany({
+      where: { phone, role, purpose, id: { not: result.newOtp.id } },
+      data: { expiresAt: new Date(), verifiedAt: null },
     });
-    return { alreadySent: false, retryAfterSeconds: Math.ceil(OTP_RESEND_COOLDOWN_MS / 1000) };
-  });
+    result.retryAfterSeconds = Math.ceil(OTP_RESEND_COOLDOWN_MS / 1000);
+  }
+
   res.status(200).json({
     success: true,
     ...(result.alreadySent ? {} : { message: 'تم إرسال رمز التحقق عبر WhatsApp' }),
-    data: result,
+    data: { alreadySent: result.alreadySent, retryAfterSeconds: result.retryAfterSeconds },
   });
 });
 

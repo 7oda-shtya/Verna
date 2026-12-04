@@ -90,6 +90,7 @@ export default function AppTextField({
 	kind = 'text',
 	label = undefined,
 	error = undefined,
+	invalid = false,
 	helper = undefined,
 	icon = undefined,
 	rightAdornment = undefined,
@@ -111,10 +112,12 @@ export default function AppTextField({
 	const [passwordVisible, setPasswordVisible] = useState(false);
 	const preset = getPreset(kind, allowDecimal);
 	const isPassword = PASSWORD_KINDS.includes(kind);
+	const hasError = typeof error === 'string' && error.length > 0;
+	const isInvalid = invalid || hasError;
 	const inputTextAlign = inputProps.textAlign || preset.textAlign;
 	const handleChangeText = value => onChangeText?.(normalizeValue(kind, value, allowDecimal));
 	const leadingIcon = typeof icon === 'string'
-		? <Ionicons name={icon} size={19} color={error ? colors.error : colors.iconInactive} />
+		? <Ionicons name={icon} size={19} color={isInvalid ? colors.error : colors.iconInactive} />
 		: icon;
 	const inputFieldStyle = {
 		minHeight: multiline || preset.multiline ? 54 : 54,
@@ -122,7 +125,7 @@ export default function AppTextField({
 		alignItems: multiline || preset.multiline ? 'flex-start' : 'center',
 		borderRadius: 14,
 		borderWidth: 1.5,
-		borderColor: error ? colors.error : focused ? colors.borderFocused : colors.border,
+		borderColor: isInvalid ? colors.error : focused ? colors.borderFocused : colors.border,
 		backgroundColor: colors.surface,
 		paddingHorizontal: 12,
 		opacity: disabled ? 0.6 : 1,
@@ -172,7 +175,7 @@ export default function AppTextField({
 				) : null}
 				{rightAdornment}
 			</View>
-			{error ? (
+			{hasError ? (
 				<View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
 					<Ionicons name='alert-circle-outline' size={14} color={colors.error} />
 					<Text style={{ color: colors.error, fontSize: 12, textAlign: 'right', flex: 1 }}>{error}</Text>

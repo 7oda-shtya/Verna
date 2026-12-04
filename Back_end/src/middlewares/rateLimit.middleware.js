@@ -1,4 +1,4 @@
-import rateLimit from 'express-rate-limit';
+import rateLimit, { ipKeyGenerator } from 'express-rate-limit';
 
 export const rateLimitHandler = (req, res) => {
 	const retryAfterSeconds = Math.max(1, Math.ceil(((req.rateLimit?.resetTime?.getTime?.() || Date.now()) - Date.now()) / 1000));

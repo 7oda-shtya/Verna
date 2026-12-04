@@ -184,7 +184,7 @@ export default function OtpVerificationScreen({ navigation, route, phone: phoneP
 											maxLength={CODE_LENGTH}
 											editable={!loading && !rateLimited}
 											selectTextOnFocus
-											error={errorCode === 'OTP_INVALID'}
+											invalid={errorCode === 'OTP_INVALID'}
 											fieldStyle={{
 												height: 54,
 												minHeight: 54,

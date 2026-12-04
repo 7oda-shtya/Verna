@@ -66,7 +66,7 @@ const transactionClient = {
 const prisma = {
 	user: { findUnique: userFindUnique },
 	otpCode,
-	$transaction: jest.fn(callback => {
+	$transaction: jest.fn((callback, options) => {
 		const current = transactionTail.then(() => callback(transactionClient));
 		transactionTail = current.catch(() => {});
 		return current;
@@ -148,6 +148,44 @@ describe('OTP controller', () => {
 
 		expect(sendWhatsAppMessage).toHaveBeenCalledTimes(1);
 		expect(responses.map(response => response.body.data.alreadySent).sort()).toEqual([false, true]);
+	});
+
+	test('a failed send deletes the new code and leaves the older code untouched', async () => {
+		const payload = { phone: '+201012345678', role: 'CLIENT', purpose: 'PASSWORD_RESET' };
+		await invoke(requestOtp, payload);
+		const olderOtp = records[0];
+		const olderExpiresAt = olderOtp.expiresAt;
+		olderOtp.createdAt = new Date(Date.now() - 61_000);
+		sendWhatsAppMessage.mockRejectedValueOnce(new Error('delivery failed'));
+
+		await expect(invoke(requestOtp, payload)).rejects.toMatchObject({ statusCode: 503 });
+
+		expect(records).toEqual([olderOtp]);
+		expect(olderOtp.expiresAt).toBe(olderExpiresAt);
+	});
+
+	test('a slow send keeps the committed code and concurrent requests reuse it', async () => {
+		const payload = { phone: '+201012345678', role: 'CLIENT', purpose: 'PASSWORD_RESET' };
+		let resolveDelivery;
+		let markDeliveryStarted;
+		const deliveryStarted = new Promise(resolve => { markDeliveryStarted = resolve; });
+		sendWhatsAppMessage.mockImplementationOnce(() => {
+			markDeliveryStarted();
+			return new Promise(resolve => { resolveDelivery = resolve; });
+		});
+
+		const firstRequest = invoke(requestOtp, payload);
+		await deliveryStarted;
+		expect(records).toHaveLength(1);
+		expect(prisma.$transaction).toHaveBeenLastCalledWith(expect.any(Function), { timeout: 10000 });
+
+		const secondResponse = await invoke(requestOtp, payload);
+		expect(secondResponse.body.data.alreadySent).toBe(true);
+		expect(sendWhatsAppMessage).toHaveBeenCalledTimes(1);
+
+		resolveDelivery({ success: true });
+		await firstRequest;
+		expect(records).toHaveLength(1);
 	});
 
 	test('four wrong verification codes do not consume the successful attempt', async () => {
