@@ -6,13 +6,16 @@ import client from '../../api/client';
 import { clearCurrentTrip, hydrateCurrentTrip } from '../../redux/slices/client/tripSlice';
 import { on } from '../services/socket.service';
 import usePushNotifications from '../hooks/usePushNotifications';
+import { fetchUnreadChatCount, setUnreadCount } from '../../redux/slices/chatSlice';
+import { navigateForNotification } from '../../notifications/notificationRouting';
+import { navigateWhenReady } from '../../navigation/navigationRef';
 
 export default function ClientPushNotificationListener() {
   const dispatch = useDispatch();
   const navigation = useNavigation<any>();
   const currentTripId = useSelector((state: any) => state.trip?.currentTrip?.id);
   const activeStatusEvents = useRef(new Map<string, number>());
-  const refreshTripFromEvent = useCallback(async (data: Record<string, unknown>, fromTap = false) => {
+  const refreshTripFromEvent = useCallback(async (data: Record<string, unknown>) => {
     const tripId = data?.tripId;
     const status = data?.status;
     if (typeof tripId !== 'string' || !['STARTED', 'COMPLETED', 'CANCELLED_BY_DRIVER'].includes(String(status))) return;
@@ -20,20 +23,18 @@ export default function ClientPushNotificationListener() {
     const eventKey = `${tripId}:${status}`;
     const lastHandledAt = activeStatusEvents.current.get(eventKey) || 0;
     if (Date.now() - lastHandledAt < 5000) return;
+    activeStatusEvents.current.set(eventKey, Date.now());
+    if (status === 'COMPLETED') navigateWhenReady('TripRating', { tripId });
 
     try {
       const response = await client.get(`/client/trips/${tripId}`);
       const trip = response.data?.data;
       if (!trip) return;
       dispatch(hydrateCurrentTrip(trip));
-      activeStatusEvents.current.set(eventKey, Date.now());
-
       if (status === 'CANCELLED_BY_DRIVER') {
         Alert.alert('تم إلغاء الرحلة', 'ألغى السائق الرحلة، ويمكنك متابعة طلبك من جديد.', [
           { text: 'حسنًا', onPress: () => navigation.navigate('ClientTabs', { screen: 'Home' }) },
         ]);
-      } else if (fromTap) {
-        navigation.navigate('TripTracking', { trip });
       }
     } catch (error: any) {
       console.warn('تعذر تحديث حالة الرحلة:', error.response?.data?.message || error.message);
@@ -41,37 +42,36 @@ export default function ClientPushNotificationListener() {
   }, [currentTripId, dispatch, navigation]);
 
   useEffect(() => {
-    let unsubscribe: (() => void) | undefined;
+    let unsubscribers: (() => void)[] = [];
     let cancelled = false;
-    on('trip:status', (data: Record<string, unknown>) => {
-      refreshTripFromEvent(data);
-    }).then(unsubscribeSocket => {
-      if (cancelled) unsubscribeSocket();
-      else unsubscribe = unsubscribeSocket;
+    Promise.all([
+      on('trip:status', (data: Record<string, unknown>) => refreshTripFromEvent(data)),
+      on('chat:message', () => (dispatch as any)(fetchUnreadChatCount())),
+      on('chat:unread', (payload: any) => {
+        if (Number.isFinite(Number(payload?.count))) {
+          dispatch(setUnreadCount(Number(payload.count)));
+        } else {
+          (dispatch as any)(fetchUnreadChatCount());
+        }
+      }),
+    ]).then(cleanups => {
+      if (cancelled) cleanups.forEach(cleanup => cleanup());
+      else unsubscribers = cleanups;
     }).catch(error => console.warn('تعذر الاستماع لتحديثات الرحلة:', error.message));
     return () => {
       cancelled = true;
-      unsubscribe?.();
+      unsubscribers.forEach(unsubscribe => unsubscribe());
     };
-  }, [refreshTripFromEvent]);
+  }, [dispatch, refreshTripFromEvent]);
 
   const onNotification = useCallback((data: Record<string, unknown>, fromTap: boolean) => {
+    if (data?.type === 'CHAT_MESSAGE') (dispatch as any)(fetchUnreadChatCount());
     if (data?.type === 'TRIP_STATUS' && data.status === 'CANCELLED' && typeof data.tripId === 'string' && currentTripId === data.tripId) {
       dispatch(clearCurrentTrip());
-      return;
     }
-    if (data?.type === 'TRIP_STATUS') {
-      refreshTripFromEvent(data, fromTap);
-      return;
-    }
-    if (data?.type === 'TRIP_EXPIRING_SOON' && typeof data.tripId === 'string' && fromTap) {
-      navigation.navigate('RequestTrip', { editTripId: data.tripId, fromExpiryPush: true });
-      return;
-    }
-    if (data?.type === 'NEW_OFFER' && typeof data.tripId === 'string') {
-      navigation.navigate('Offers', { tripId: data.tripId });
-    }
-  }, [currentTripId, dispatch, navigation, refreshTripFromEvent]);
+    if (data?.type === 'TRIP_STATUS') refreshTripFromEvent(data);
+    if (fromTap) navigateForNotification(data, 'CLIENT');
+  }, [currentTripId, dispatch, refreshTripFromEvent]);
   usePushNotifications(true, onNotification);
   return null;
 }

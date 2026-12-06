@@ -1,11 +1,12 @@
 import React, { useCallback, useRef, useState } from 'react';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
-import { ActivityIndicator, Image, KeyboardAvoidingView, LayoutAnimation, Platform, Pressable, ScrollView, Text, View, UIManager } from 'react-native';
+import { ActivityIndicator, Image, Keyboard, LayoutAnimation, Platform, Pressable, Text, View, UIManager } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useDispatch, useSelector } from 'react-redux';
 import AuthBackdrop from '../components/AuthBackdrop';
 import AppTextField from '../components/AppTextField';
+import KeyboardScreen from '../components/KeyboardScreen';
 import { toLatinDigits } from '../../utils/text';
 import { useTheme } from '../../theme/useTheme';
 import { useFocusEffect } from '@react-navigation/native';
@@ -75,7 +76,9 @@ export default function Login({ navigation, route }) {
 		LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
 		setFieldErrors({ phone: phoneErr, password: passwordErr });
 		if (!valid) return;
-		dispatch(login({ identifier: normalizedIdentifier, password }));
+		dispatch(login({ identifier: normalizedIdentifier, password })).unwrap()
+			.then(() => Keyboard.dismiss())
+			.catch(() => {});
 	};
 
 	return (
@@ -84,15 +87,14 @@ export default function Login({ navigation, route }) {
 			<Pressable
 				className='absolute top-16 left-4 z-20 flex-row items-center gap-1 rounded-full px-3 py-2'
 				style={{ backgroundColor: theme.colors.surfaceElevated, borderColor: theme.colors.border, borderWidth: theme.borderWidths.subtle, minHeight: 44 }}
-				onPress={() => navigation.navigate('Support')}
+				onPress={() => { Keyboard.dismiss(); navigation.navigate('Support'); }}
 			>
 				<Ionicons name='headset-outline' size={16} color={theme.colors.primary} />
 				<Text style={{ ...theme.typography.subtitle, color: theme.colors.textPrimary }}>الدعم</Text>
 			</Pressable>
 
 			<AuthBackdrop>
-				<KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
-					<ScrollView contentContainerStyle={{ flexGrow: 1, justifyContent: 'center', alignItems: 'center', paddingHorizontal: 24, paddingVertical: 28 }} keyboardShouldPersistTaps='handled' keyboardDismissMode='on-drag'>
+				<KeyboardScreen contentContainerStyle={{ justifyContent: 'center', alignItems: 'center', paddingHorizontal: 24, paddingVertical: 28 }}>
 						<View className='w-full max-w-md items-center'>
 							<Image source={require('../../../assets/images/Logo.png')} resizeMode='contain' className='h-28 w-60 mb-8' />
 							<View className='w-full px-4 py-6 rounded-2xl shadow-2xl' style={{ backgroundColor: theme.colors.overlay, borderColor: theme.colors.border, borderWidth: theme.borderWidths.subtle }}>
@@ -147,7 +149,7 @@ export default function Login({ navigation, route }) {
 								</Pressable>
 
 								<Pressable
-									onPress={() => navigation.navigate('ForgotPassword')}
+									onPress={() => { Keyboard.dismiss(); navigation.navigate('ForgotPassword'); }}
 									hitSlop={14}
 									style={{ minHeight: 48, paddingVertical: 12, marginTop: 12, alignItems: 'center', justifyContent: 'center', borderRadius: 12, backgroundColor: theme.colors.primaryMuted }}
 								>
@@ -157,13 +159,12 @@ export default function Login({ navigation, route }) {
 
 							<View className='mt-6 flex-row items-center justify-center gap-2'>
 								<Text style={{ ...theme.typography.subtitle, color: theme.colors.textSecondary }}>ليس لديك حساب؟</Text>
-								<Pressable onPress={() => navigation.navigate('SignUp')} hitSlop={8}>
+								<Pressable onPress={() => { Keyboard.dismiss(); navigation.navigate('SignUp'); }} hitSlop={8}>
 									<Text style={{ color: theme.colors.primary, fontWeight: '700', textDecorationLine: 'underline' }}>إنشاء حساب</Text>
 								</Pressable>
 							</View>
 						</View>
-					</ScrollView>
-				</KeyboardAvoidingView>
+				</KeyboardScreen>
 			</AuthBackdrop>
 		</SafeAreaView>
 	);

@@ -1,9 +1,10 @@
 import React, { useEffect, useState } from 'react';
-import { ActivityIndicator, Animated, Easing, Modal, Pressable, Text, useWindowDimensions, View } from 'react-native';
+import { ActivityIndicator, Animated, Easing, Keyboard, Modal, Pressable, Text, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import FontAwesome from '@expo/vector-icons/FontAwesome';
 import { useDispatch } from 'react-redux';
 import { useNavigation } from '@react-navigation/native';
+import { KeyboardAvoidingView, KeyboardProvider } from 'react-native-keyboard-controller';
 import { THEME_LIST } from '../../theme/themes';
 import { useTheme } from '../../theme/useTheme';
 import { logout } from '../../redux/slices/client/authSlice';
@@ -15,7 +16,9 @@ const ConfirmationModal = ({ visible, title, description, confirmLabel, danger =
   const [password, setPassword] = useState('');
 
   return (
-    <Modal visible={visible} transparent animationType='fade' onRequestClose={onCancel}>
+    <Modal visible={visible} transparent animationType='fade' statusBarTranslucent navigationBarTranslucent onRequestClose={onCancel}>
+      <KeyboardProvider>
+        <KeyboardAvoidingView behavior='padding' style={{ flex: 1 }}>
       <View style={{ flex: 1, justifyContent: 'center', padding: 24, backgroundColor: theme.colors.backdrop }}>
         <View style={{ ...theme.components.modal, padding: 20, gap: 14 }}>
           <Text style={{ color: theme.colors.textPrimary, fontSize: 21, fontWeight: '800', textAlign: 'center' }}>{title}</Text>
@@ -34,11 +37,13 @@ const ConfirmationModal = ({ visible, title, description, confirmLabel, danger =
               <Text style={{ ...theme.components.secondaryButtonText, textAlign: 'center' }}>إلغاء</Text>
             </Pressable>
             <Pressable disabled={loading || (passwordRequired && !password)} onPress={() => onConfirm(password)} style={{ padding: 14, flex: 1, borderRadius: theme.radius.lg, backgroundColor: danger ? theme.colors.error : theme.colors.primary, opacity: loading ? 0.65 : 1 }}>
-              {loading ? <ActivityIndicator color='#fff' /> : <Text style={{ color: danger ? '#fff' : theme.colors.onPrimary, textAlign: 'center', fontWeight: '800' }}>{confirmLabel}</Text>}
+              {loading ? <ActivityIndicator color={theme.colors.onPrimary} /> : <Text style={{ color: theme.colors.onPrimary, textAlign: 'center', fontWeight: '800' }}>{confirmLabel}</Text>}
             </Pressable>
           </View>
         </View>
       </View>
+        </KeyboardAvoidingView>
+      </KeyboardProvider>
     </Modal>
   );
 };
@@ -140,7 +145,10 @@ const Setting = ({ isOpen, onClose }) => {
   }, [toast]);
 
   const openScreen = screen => {
-    runCloseAnimation(() => navigation.navigate(screen));
+    runCloseAnimation(() => {
+      Keyboard.dismiss();
+      navigation.navigate(screen);
+    });
   };
 
   const confirmLogout = async () => {
@@ -156,6 +164,7 @@ const Setting = ({ isOpen, onClose }) => {
     setError('');
     try {
       await deleteAccountRequest(password);
+      Keyboard.dismiss();
       await dispatch(logout());
       setConfirmation(null);
       onClose();
@@ -219,6 +228,11 @@ const Setting = ({ isOpen, onClose }) => {
                   <Text style={{ color: theme.colors.textPrimary }}>التنبيهات</Text>
                   <Text style={{ color: theme.colors.textSecondary }}>›</Text>
                 </View>
+
+                <Pressable onPress={() => openScreen('Favorites')} style={{ ...theme.components.cardElevated, padding: 15, flexDirection: 'row', justifyContent: 'space-between' }}>
+                  <Text style={{ color: theme.colors.textPrimary }}>المفضلة</Text>
+                  <Text style={{ color: theme.colors.textSecondary }}>›</Text>
+                </Pressable>
 
                 <Pressable onPress={() => openScreen('ChangePassword')} style={{ ...theme.components.cardElevated, padding: 15, flexDirection: 'row', justifyContent: 'space-between' }}>
                   <Text style={{ color: theme.colors.textPrimary }}>تغيير كلمة السر</Text>

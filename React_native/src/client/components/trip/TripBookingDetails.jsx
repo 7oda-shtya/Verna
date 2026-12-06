@@ -1,12 +1,13 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, Text, View } from 'react-native';
+import { ActivityIndicator, Keyboard, Pressable, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useSelector } from 'react-redux';
 import { useTheme } from '../../../theme/useTheme';
 import DateTimePickerModal from 'react-native-modal-datetime-picker';
 import { TourTarget, useTour } from '../../../tour';
-import { VEHICLE_CATEGORIES, estimateTripPrice } from '../../utils/tripPricing';
+import { estimateTripPrice } from '../../utils/tripPricing';
 import AppTextField from '../../../shared/components/AppTextField';
+import KeyboardScreen from '../../../shared/components/KeyboardScreen';
 
 const Section = ({ title, icon, children, theme, tourId, tourStepId }) => {
 	const content = (
@@ -81,6 +82,10 @@ export default function TripBookingDetails({
 		setTimePickerVisible(false);
 		if (!selectedTime) onTimingChange('now');
 	};
+	const handleEditRoute = () => {
+		Keyboard.dismiss();
+		onEditRoute();
+	};
 
 	useEffect(() => {
 		if (!tourId || activeTourId !== tourId) return;
@@ -94,7 +99,7 @@ export default function TripBookingDetails({
 	return (
 		<View className='flex-1' style={{ backgroundColor: colors.background }}>
 			<View className='flex-row-reverse items-center justify-between px-5 py-4' style={{ borderBottomColor: colors.divider, borderBottomWidth: theme.borderWidths.subtle }}>
-				<Pressable onPress={onEditRoute} className='flex-row-reverse items-center gap-1 px-3 py-2 rounded-xl' style={{ backgroundColor: colors.surfaceElevated, borderColor: colors.border, borderWidth: theme.borderWidths.subtle }}>
+				<Pressable onPress={handleEditRoute} className='flex-row-reverse items-center gap-1 px-3 py-2 rounded-xl' style={{ backgroundColor: colors.surfaceElevated, borderColor: colors.border, borderWidth: theme.borderWidths.subtle }}>
 					<Ionicons name='arrow-back' size={16} color={colors.textPrimary} />
 					<Text style={{ ...theme.typography.caption, fontWeight: '700', color: colors.textPrimary }}>رجوع</Text>
 				</Pressable>
@@ -102,13 +107,13 @@ export default function TripBookingDetails({
 					<Text style={{ ...theme.typography.title, color: colors.textPrimary }}>تفاصيل حجز الرحلة</Text>
 					<Text className='mt-1' style={{ ...theme.typography.caption, color: colors.textSecondary }}>راجع اختياراتك قبل إرسال الطلب</Text>
 				</View>
-				<Pressable onPress={onEditRoute} className='flex-row-reverse items-center gap-1 px-3 py-2 rounded-xl' style={{ backgroundColor: colors.primaryMuted }}>
+				<Pressable onPress={handleEditRoute} className='flex-row-reverse items-center gap-1 px-3 py-2 rounded-xl' style={{ backgroundColor: colors.primaryMuted }}>
 					<Ionicons name='map-outline' size={17} color={colors.primary} />
 					<Text style={{ ...theme.typography.caption, fontWeight: '700', color: colors.primary }}>تعديل المسار</Text>
 				</Pressable>
 			</View>
 
-			<ScrollView ref={scrollRef} showsVerticalScrollIndicator={false} contentContainerStyle={{ padding: 16, paddingBottom: 32, gap: 14 }}>
+			<KeyboardScreen scrollRef={scrollRef} showsVerticalScrollIndicator={false} contentContainerStyle={{ padding: 16, paddingBottom: 32, gap: 14 }}>
 				<View className='flex-row-reverse rounded-2xl px-4 py-3' style={{ backgroundColor: colors.primaryMuted }}>
 					<View className='flex-1 items-center'>
 						<Text style={{ ...theme.typography.tiny, color: colors.textSecondary }}>المسافة</Text>
@@ -223,7 +228,7 @@ export default function TripBookingDetails({
 						{submitting ? <ActivityIndicator color={colors.onPrimary} /> : <Text style={{ ...theme.typography.subtitle, color: colors.onPrimary }}>تأكيد طلب الرحلة</Text>}
 					</Pressable>
 				)}
-			</ScrollView>
+			</KeyboardScreen>
 		</View>
 	);
 }

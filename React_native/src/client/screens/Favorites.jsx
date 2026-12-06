@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react'
 import {
 	ActivityIndicator,
+	Keyboard,
 	Modal,
 	Pressable,
 	RefreshControl,
@@ -9,6 +10,7 @@ import {
 	Text,
 	View,
 } from 'react-native'
+import { KeyboardAvoidingView, KeyboardProvider } from 'react-native-keyboard-controller'
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import * as Location from 'expo-location'
 import Ionicons from '@expo/vector-icons/Ionicons'
@@ -23,6 +25,7 @@ import {
 	updateSavedTripRequest,
 } from '../../api/favorites.api'
 import AppTextField from '../../shared/components/AppTextField'
+import KeyboardScreen from '../../shared/components/KeyboardScreen'
 import {
 	removeSavedPlaceFromStore,
 	removeSavedTripFromStore,
@@ -123,6 +126,7 @@ const Favorites = ({ navigation }) => {
 			waypoints: [],
 			route: null,
 		}))
+		Keyboard.dismiss()
 		navigation.navigate('RequestTrip')
 	}
 
@@ -361,7 +365,7 @@ const Favorites = ({ navigation }) => {
 						</View>
 						<View className='flex-row-reverse gap-3'>
 							<Pressable disabled={deleting} onPress={deleteFavorite} className='flex-1 items-center justify-center py-3.5 rounded-2xl' style={{ backgroundColor: colors.error, opacity: deleting ? 0.65 : 1 }}>
-								{deleting ? <ActivityIndicator color='#FFFFFF' /> : <Text className='font-bold text-white'>تأكيد الحذف</Text>}
+								{deleting ? <ActivityIndicator color={colors.onPrimary} /> : <Text className='font-bold' style={{ color: colors.onPrimary }}>تأكيد الحذف</Text>}
 							</Pressable>
 							<Pressable disabled={deleting} onPress={() => setDeleteItem(null)} className='flex-1 items-center justify-center py-3.5 rounded-2xl' style={{ backgroundColor: colors.surface, borderColor: colors.border, borderWidth: theme.borderWidths.subtle }}>
 								<Text className='font-bold' style={{ color: colors.textPrimary }}>رجوع</Text>
@@ -371,9 +375,12 @@ const Favorites = ({ navigation }) => {
 				</Pressable>
 			</Modal>
 
-			<Modal transparent visible={Boolean(editItem)} animationType='fade' onRequestClose={() => setEditItem(null)}>
-				<Pressable className='flex-1 items-center justify-center px-5' style={{ backgroundColor: colors.backdrop }} onPress={() => setEditItem(null)}>
-					<Pressable className='w-full p-5 gap-4' style={theme.components.modal} onPress={event => event.stopPropagation()}>
+			<Modal transparent visible={Boolean(editItem)} animationType='fade' statusBarTranslucent navigationBarTranslucent onRequestClose={() => setEditItem(null)}>
+				<KeyboardProvider>
+					<KeyboardAvoidingView behavior='padding' style={{ flex: 1 }}>
+						<Pressable className='flex-1 items-center justify-center px-5' style={{ backgroundColor: colors.backdrop }} onPress={() => setEditItem(null)}>
+							<Pressable className='w-full' style={theme.components.modal} onPress={event => event.stopPropagation()}>
+								<KeyboardScreen style={{ flex: 0, maxHeight: '90%' }} contentContainerStyle={{ padding: 20, gap: 16 }}>
 						<View className='flex-row justify-between items-center'>
 							<Text className='text-lg font-bold' style={{ color: colors.textPrimary }}>تعديل المفضلة</Text>
 							<Pressable onPress={() => setEditItem(null)}><Ionicons name='close' size={24} color={colors.iconInactive} /></Pressable>
@@ -410,8 +417,11 @@ const Favorites = ({ navigation }) => {
 						<Pressable disabled={saving} onPress={saveEdit} className='items-center py-4' style={{ backgroundColor: colors.primary, borderRadius: 16, opacity: saving ? 0.7 : 1 }}>
 							{saving ? <ActivityIndicator color={colors.onPrimary} /> : <Text className='font-bold' style={{ color: colors.onPrimary }}>حفظ التعديلات</Text>}
 						</Pressable>
-					</Pressable>
-				</Pressable>
+								</KeyboardScreen>
+							</Pressable>
+						</Pressable>
+					</KeyboardAvoidingView>
+				</KeyboardProvider>
 			</Modal>
 		</SafeAreaView>
 	)

@@ -35,7 +35,7 @@ export const cancelOffer = createAsyncThunk('driverTrip/cancelOffer', async (off
 
 const tripSlice = createSlice({
   name: 'driverTrip',
-  initialState: { availableTrips: [], offers: [], activeTrip: null, activeTripLoaded: false, activeTripLoading: false, loading: false, error: null },
+  initialState: { availableTrips: [], offers: [], activeTrip: null, activeTripLoaded: false, activeTripLoading: false, activeTripError: null, loading: false, error: null },
   reducers: {
     setActiveTrip: (state, action) => {
       const known = state.availableTrips.find(trip => trip.id === action.payload?.id) || state.offers.find(offer => offer.tripId === action.payload?.id)?.trip;
@@ -60,13 +60,19 @@ const tripSlice = createSlice({
     .addCase(fetchAvailableTrips.pending, state => { state.loading = true; state.error = null; })
     .addCase(fetchAvailableTrips.fulfilled, (state, action) => { state.loading = false; state.availableTrips = action.payload; })
     .addCase(fetchAvailableTrips.rejected, (state, action) => { state.loading = false; state.error = action.payload; })
-    .addCase(fetchActiveTrip.pending, state => { state.activeTripLoading = true; })
+    .addCase(fetchActiveTrip.pending, state => { state.activeTripLoading = true; state.activeTripError = null; })
     .addCase(fetchActiveTrip.fulfilled, (state, action) => {
       state.activeTripLoading = false;
       state.activeTripLoaded = true;
       state.activeTrip = action.payload;
+      state.activeTripError = null;
     })
-    .addCase(fetchActiveTrip.rejected, (state, action) => { state.activeTripLoading = false; state.activeTripLoaded = true; state.error = action.payload; })
+    .addCase(fetchActiveTrip.rejected, (state, action) => {
+      state.activeTripLoading = false;
+      state.activeTripLoaded = true;
+      state.activeTripError = action.payload;
+      state.error = action.payload;
+    })
     .addCase(fetchMyOffers.fulfilled, (state, action) => { state.offers = action.payload; })
     .addCase(makeOffer.fulfilled, (state, action) => {
       const offer = action.payload.offer;

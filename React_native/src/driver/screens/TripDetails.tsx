@@ -1,5 +1,5 @@
 import React, { useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, Text, View } from 'react-native';
+import { ActivityIndicator, Keyboard, Pressable, Text, View } from 'react-native';
 import { useNavigation, useRoute } from '@react-navigation/native';
 import { useDispatch, useSelector } from 'react-redux';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -11,12 +11,15 @@ import { respondToOfferRequest } from '../../api/driver.api';
 import useTrackParty from '../../client/hooks/useTrackParty';
 import useLiveLocation from '../../client/hooks/useLiveLocation';
 import AppTextField from '../../shared/components/AppTextField';
+import KeyboardScreen from '../../shared/components/KeyboardScreen';
+import KeyboardStickyCard from '../../shared/components/KeyboardStickyCard';
 
 export default function TripDetails() {
   const dispatch = useDispatch<any>();
   const navigation = useNavigation<any>();
   const route = useRoute<any>();
   const trip = route.params?.trip;
+  const openedFromMyOffers = route.params?.origin === 'MyOffers' || route.params?.source === 'MyOffers';
   const insets = useSafeAreaInsets();
   const { theme } = useTheme();
   const { colors } = theme;
@@ -26,6 +29,8 @@ export default function TripDetails() {
   const timeToReachRef = useRef<{ focus: () => void } | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
+  const [fieldErrors, setFieldErrors] = useState<{ price?: string; timeToReach?: string }>({});
+  const submitLockRef = useRef(false);
   const [offerId, setOfferId] = useState<string | null>(null);
   const savedOffer = useSelector((state: any) => state.trip.offers.find((offer: any) => offer.id === offerId));
   const counterPrice = savedOffer?.counterPrice ?? null;
@@ -40,18 +45,37 @@ export default function TripDetails() {
   const { partyLocation, error: trackingError } = useTrackParty(trip?.id, Boolean(offerId));
   const { location, error: locationError } = useLiveLocation(trip?.id, Boolean(offerId), true);
 
-  const canSubmit = Number(price) > 0 && timeToReach.trim().length > 0;
+  const validPrice = Number.isFinite(Number(price)) && Number(price) > 0;
+  const validTimeToReach = timeToReach.trim().length > 0;
+  const canSubmit = validPrice && validTimeToReach;
+
+  const validateOffer = () => {
+    const nextErrors: { price?: string; timeToReach?: string } = {};
+    if (!price.trim()) nextErrors.price = 'أدخل سعر العرض';
+    else if (!validPrice) nextErrors.price = 'أدخل سعرًا صحيحًا أكبر من صفر';
+    if (!validTimeToReach) nextErrors.timeToReach = 'أدخل الوقت المتوقع للوصول';
+    setFieldErrors(nextErrors);
+    return Object.keys(nextErrors).length === 0;
+  };
 
   const submitOffer = async () => {
-    if (!canSubmit) return;
+    if (submitLockRef.current || offerId) return;
+    Keyboard.dismiss();
+    if (!validateOffer()) return;
+    submitLockRef.current = true;
     try {
       setSubmitting(true);
       setError('');
       const result = await (dispatch as any)(makeOffer({ tripId: trip.id, price: Number(price), timeToReach: timeToReach.trim() })).unwrap();
       setOfferId(result.offer.id);
+      navigation.navigate('DriverTabs', {
+        screen: openedFromMyOffers ? 'MyOffers' : 'Home',
+        params: { toast: 'تم إرسال عرضك' },
+      });
     } catch (requestError: any) {
       setError(requestError?.message || 'تعذر إرسال العرض حاليًا');
     } finally {
+      submitLockRef.current = false;
       setSubmitting(false);
     }
   };
@@ -103,18 +127,19 @@ export default function TripDetails() {
         <Ionicons name='close' size={20} color={colors.textPrimary} />
       </Pressable>
 
-      <View
-        style={{
-          position: 'absolute',
-          left: 12,
-          right: 12,
-          bottom: Math.max(insets.bottom, 10),
+      <KeyboardScreen
+        style={{ position: 'absolute', left: 12, right: 12, bottom: Math.max(insets.bottom, 10), maxHeight: '78%' }}
+        contentContainerStyle={{ justifyContent: 'flex-end' }}
+        keyboardShouldPersistTaps='handled'
+        showsVerticalScrollIndicator={false}>
+        <View style={{
           padding: 18,
           gap: 12,
           backgroundColor: colors.overlay,
           borderColor: colors.border,
           borderWidth: theme.borderWidths.subtle,
-          borderRadius: 24,
+          borderTopLeftRadius: 24,
+          borderTopRightRadius: 24,
           ...theme.shadows.floating,
         }}>
         <Text style={{ color: colors.textPrimary, fontWeight: '800', fontSize: 16, textAlign: 'right' }}>
@@ -156,12 +181,35 @@ export default function TripDetails() {
           </View>
         ) : null}
 
+        </View>
+
+        <KeyboardStickyCard
+          cardStyle={{
+            padding: 18,
+            gap: 12,
+            backgroundColor: colors.overlay,
+            borderColor: colors.border,
+            borderWidth: theme.borderWidths.subtle,
+            borderRadius: 24,
+            ...theme.shadows.floating,
+          }}>
         <View style={{ flexDirection: 'row', gap: 8 }}>
           <AppTextField
             kind='amount'
             value={price}
-            onChangeText={setPrice}
+            onChangeText={value => {
+              setPrice(value);
+              if (fieldErrors.price) {
+                const amount = Number(value);
+                setFieldErrors(current => ({
+                  ...current,
+                  price: !value.trim() ? 'أدخل سعر العرض' : Number.isFinite(amount) && amount > 0 ? undefined : 'أدخل سعرًا صحيحًا أكبر من صفر',
+                }));
+              }
+            }}
             placeholder='السعر'
+            label='السعر'
+            error={fieldErrors.price}
             containerStyle={{ flex: 1 }}
             returnKeyType='next'
             onSubmitEditing={() => timeToReachRef.current?.focus()}
@@ -170,20 +218,29 @@ export default function TripDetails() {
             kind='text'
             value={timeToReach}
             inputRef={(ref: { focus: () => void } | null) => { timeToReachRef.current = ref; }}
-            onChangeText={setTimeToReach}
+            onChangeText={value => {
+              setTimeToReach(value);
+              if (fieldErrors.timeToReach) setFieldErrors(current => ({
+                ...current,
+                timeToReach: value.trim() ? undefined : 'أدخل الوقت المتوقع للوصول',
+              }));
+            }}
             placeholder='وقت الوصول'
+            label='وقت الوصول'
+            error={fieldErrors.timeToReach}
             containerStyle={{ flex: 1 }}
             returnKeyType='done'
           />
         </View>
 
         <Pressable
-          disabled={submitting || !canSubmit || Boolean(offerId)}
+          disabled={submitting || Boolean(offerId)}
           onPress={submitOffer}
           style={{ alignItems: 'center', padding: 13, borderRadius: 12, backgroundColor: colors.primary, opacity: submitting || !canSubmit || offerId ? 0.55 : 1 }}>
           {submitting ? <ActivityIndicator color={colors.onPrimary} /> : <Text style={{ color: colors.onPrimary, fontWeight: '800' }}>إرسال العرض</Text>}
         </Pressable>
-      </View>
+        </KeyboardStickyCard>
+      </KeyboardScreen>
     </View>
   );
 }

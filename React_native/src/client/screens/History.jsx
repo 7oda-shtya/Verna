@@ -8,6 +8,7 @@ import { useTheme } from '../../theme/useTheme'
 import { useDispatch, useSelector } from 'react-redux'
 import { setTripHistory } from '../../redux/slices/client/librarySlice'
 import { clearCurrentTrip, hydrateCurrentTrip } from '../../redux/slices/client/tripSlice'
+import { useTabBarSpace } from '../../navigation/useTabBarSpace'
 
 const STATUS_MAP = {
 	PENDING: { label: 'قيد الانتظار', colorKey: 'warning' },
@@ -71,6 +72,7 @@ const FilterGroup = ({ label, options, value, onChange, colors, borderWidth }) =
 const History = () => {
 	const { theme } = useTheme()
 	const { colors, shadows: elevation } = theme
+	const tabBarSpace = useTabBarSpace()
 	const dispatch = useDispatch()
 	const trips = useSelector(state => state.library.tripHistory)
 	const historyLoaded = useSelector(state => state.library.historyLoaded)
@@ -159,7 +161,7 @@ const History = () => {
 					data={loading || error ? [] : filteredTrips}
 					renderItem={renderTrip}
 					keyExtractor={trip => String(trip.id)}
-					contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 10, paddingBottom: 110, flexGrow: 1 }}
+					contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 10, paddingBottom: Math.max(110, tabBarSpace), flexGrow: 1 }}
 					refreshControl={<RefreshControl refreshing={refreshing} onRefresh={handleRefresh} tintColor={colors.primary} />}
 					ListHeaderComponent={(
 					<View className='flex-row items-center justify-between mb-5'>

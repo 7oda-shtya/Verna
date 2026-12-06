@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { ActivityIndicator, Alert, Image, Modal, Pressable, ScrollView, Text, View } from 'react-native'
+import { ActivityIndicator, Alert, Image, Keyboard, Modal, Pressable, Text, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { useDispatch, useSelector } from 'react-redux'
 import * as ImagePicker from 'expo-image-picker'
@@ -8,6 +8,7 @@ import { Ionicons } from '@expo/vector-icons'
 import { updateProfile } from '../../redux/slices/client/authSlice'
 import { useTheme } from '../../theme/useTheme'
 import AppTextField from '../../shared/components/AppTextField'
+import KeyboardScreen from '../../shared/components/KeyboardScreen'
 
 const EditProfile = ({ navigation }) => {
 	const dispatch = useDispatch()
@@ -161,6 +162,7 @@ const EditProfile = ({ navigation }) => {
 	}
 
 	const leave = () => {
+		Keyboard.dismiss()
 		if (pendingAction.current) {
 			navigation.dispatch(pendingAction.current)
 		} else {
@@ -177,7 +179,7 @@ const EditProfile = ({ navigation }) => {
 		if (hasChanges) {
 			setExitModalVisible(true)
 		} else {
-			navigation.goBack()
+			leave()
 		}
 	}
 
@@ -216,7 +218,7 @@ const EditProfile = ({ navigation }) => {
 
 			</View>
 
-			<ScrollView contentContainerStyle={{ padding: 16, paddingTop: 20, paddingBottom: 40 }} keyboardShouldPersistTaps='handled'>
+			<KeyboardScreen contentContainerStyle={{ padding: 16, paddingTop: 20, paddingBottom: 40 }}>
 				{generalError ? (
 					<View className='mb-4 rounded-xl px-3 py-2' style={{ backgroundColor: colors.errorMuted, borderColor: colors.error, borderWidth: theme.borderWidths.subtle }}>
 						<Text className='text-center text-sm' style={{ color: colors.error }}>{generalError}</Text>
@@ -327,7 +329,7 @@ const EditProfile = ({ navigation }) => {
 						{loading ? <ActivityIndicator color={colors.onPrimary} /> : <Text className='text-center font-bold' style={{ color: hasChanges ? colors.onPrimary : colors.textDisabled }}>حفظ التعديلات</Text>}
 					</Pressable>
 				</View>
-			</ScrollView>
+			</KeyboardScreen>
 
 			<Modal transparent visible={exitModalVisible} animationType='fade' onRequestClose={() => setExitModalVisible(false)}>
 				<View className='flex-1 items-center justify-center px-6' style={{ backgroundColor: colors.backdrop }}>

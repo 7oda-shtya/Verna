@@ -13,6 +13,8 @@ import ForgotPasswordScreen from '../shared/screens/ForgotPasswordScreen'
 import OtpVerificationScreen from '../shared/screens/OtpVerificationScreen'
 import NewPasswordScreen from '../shared/screens/NewPasswordScreen'
 import SuggestPlaceScreen from '../client/screens/SuggestPlaceScreen'
+import Favorites from '../client/screens/Favorites'
+import TripRatingScreen from '../shared/screens/TripRatingScreen'
 import ClientPushNotificationListener from '../client/components/ClientPushNotificationListener'
 
 const Stack = createNativeStackNavigator()
@@ -31,6 +33,8 @@ const ClientNavigator = () => {
 			<Stack.Screen name='EditProfile' component={EditProfile} options={{ animation: 'slide_from_right' }} />
 			<Stack.Screen name='TripTracking' component={TripTrackingScreen} options={{ animation: 'slide_from_right' }} />
 			<Stack.Screen name='TripChat' component={TripChatScreen} options={{ headerShown: true, title: 'محادثة الرحلة' }} />
+			<Stack.Screen name='TripRating' component={TripRatingScreen} options={{ animation: 'slide_from_right' }} />
+			<Stack.Screen name='Favorites' component={Favorites} options={{ animation: 'slide_from_right' }} />
 			<Stack.Screen name='WalletRequests' component={WalletRequests} options={{ animation: 'slide_from_right' }} />
 			<Stack.Screen name='ChangePassword' component={ChangePassword} options={{ animation: 'slide_from_right' }} />
 			<Stack.Screen name='Support' component={Support} options={{ animation: 'slide_from_right' }} />

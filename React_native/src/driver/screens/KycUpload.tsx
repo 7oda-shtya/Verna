@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { ActivityIndicator, Alert, Image, KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, Image, Keyboard, Pressable, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
@@ -7,6 +7,7 @@ import { useDispatch, useSelector } from 'react-redux';
 import { useTheme } from '../../theme/useTheme';
 import { updateKyc } from '../../redux/slices/driver/authSlice';
 import AppTextField from '../../shared/components/AppTextField';
+import KeyboardScreen from '../../shared/components/KeyboardScreen';
 
 const LICENSE_ID_DOCS = [
   { key: 'license', label: 'رخصة القيادة', existingUrl: (user: any) => user.driverLicense },
@@ -168,7 +169,7 @@ export function KycDocumentsForm({ onSaved, onSkip }: { onSaved?: () => void; on
       </Pressable>
 
       {onSkip ? (
-        <Pressable onPress={onSkip} style={{ alignItems: 'center', paddingVertical: 10 }}>
+        <Pressable onPress={() => { Keyboard.dismiss(); onSkip(); }} style={{ alignItems: 'center', paddingVertical: 10 }}>
           <Text style={{ ...theme.typography.body, color: colors.textSecondary, fontWeight: '700' }}>لاحقًا</Text>
         </Pressable>
       ) : null}
@@ -183,16 +184,14 @@ export default function KycUpload({ navigation }: any) {
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: colors.background }}>
       <View style={{ flexDirection: 'row-reverse', alignItems: 'center', gap: 10, paddingHorizontal: 16, paddingTop: 8, paddingBottom: 12 }}>
-        <Pressable onPress={() => navigation.goBack()} hitSlop={10} style={{ width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surfaceElevated }}>
+        <Pressable onPress={() => { Keyboard.dismiss(); navigation.goBack(); }} hitSlop={10} style={{ width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surfaceElevated }}>
           <Ionicons name='chevron-forward' size={20} color={colors.textPrimary} />
         </Pressable>
         <Text style={{ ...theme.typography.title, color: colors.textPrimary }}>مستندات الحساب</Text>
       </View>
-      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
-        <ScrollView contentContainerStyle={{ padding: 18, paddingTop: 4, paddingBottom: 32 }} keyboardShouldPersistTaps='handled' showsVerticalScrollIndicator={false}>
+      <KeyboardScreen contentContainerStyle={{ padding: 18, paddingTop: 4, paddingBottom: 32 }} showsVerticalScrollIndicator={false}>
           <KycDocumentsForm onSkip={() => navigation.navigate('DriverTabs')} />
-        </ScrollView>
-      </KeyboardAvoidingView>
+      </KeyboardScreen>
     </SafeAreaView>
   );
 }

@@ -18,6 +18,7 @@ import { ReputationDetailsModal, TemporaryBanBanner } from '../components/Reputa
 import { getMeRequest } from '../../api/auth.api'
 import { updateClientInfo } from '../../redux/slices/client/authSlice'
 import { TOUR_IDS, TourTarget, useTour } from '../../tour'
+import { useTabBarSpace } from '../../navigation/useTabBarSpace'
 
 const ClientProfile = ({ navigation }) => {
 	const [selectedSection, setSelectedSection] = useState('reports')
@@ -27,6 +28,7 @@ const ClientProfile = ({ navigation }) => {
 	const dispatch = useDispatch()
 	const { theme } = useTheme()
 	const { colors, shadows: elevation } = theme
+	const tabBarSpace = useTabBarSpace()
 	const { startTour, isTourSeen, ready: tourReady, activeTourId } = useTour()
 
 	const user = useSelector((state) => state.auth)
@@ -102,7 +104,7 @@ const ClientProfile = ({ navigation }) => {
 		<View className='flex-1 z-0' style={{ backgroundColor: colors.background }}>
 			<SafeAreaView className='flex-1 z-10' dir='rtl'>
 				<Header />
-				<ScrollView ref={scrollRef} contentContainerStyle={{ padding: 16, paddingBottom: 110 }} showsVerticalScrollIndicator={false}>
+				<ScrollView ref={scrollRef} contentContainerStyle={{ padding: 16, paddingBottom: Math.max(110, tabBarSpace) }} showsVerticalScrollIndicator={false}>
 					<TemporaryBanBanner user={user} onShowDetails={() => setReputationDetailsVisible(true)} />
 					<TourTarget tourId={TOUR_IDS.PROFILE} targetId='profileCard' asChild>
 						<View className='relative w-full rounded-3xl p-5 flex-col items-center gap-3 mt-2' style={{ backgroundColor: colors.surface, ...elevation.card }}>
@@ -177,6 +179,22 @@ const ClientProfile = ({ navigation }) => {
 							</TourTarget>
 						</View>
 					</TourTarget>
+
+					<Pressable
+						onPress={() => navigation.navigate('Favorites')}
+						accessibilityRole='button'
+						accessibilityLabel='فتح المفضلة'
+						className='mt-4 flex-row-reverse items-center gap-3 rounded-2xl p-4'
+						style={{ backgroundColor: colors.surface, borderColor: colors.border, borderWidth: theme.borderWidths.subtle, ...elevation.card }}>
+						<View className='h-10 w-10 items-center justify-center rounded-full' style={{ backgroundColor: colors.primaryMuted }}>
+							<Ionicons name='heart-outline' size={20} color={colors.primary} />
+						</View>
+						<View className='flex-1 items-end'>
+							<Text style={{ ...theme.typography.subtitle, color: colors.textPrimary }}>المفضلة</Text>
+							<Text style={{ ...theme.typography.caption, color: colors.textSecondary, marginTop: 2 }}>الأماكن والرحلات المحفوظة</Text>
+						</View>
+						<Ionicons name='chevron-back' size={18} color={colors.textMuted} />
+					</Pressable>
 
 					<TourTarget tourId={TOUR_IDS.PROFILE} targetId='profileTabs' asChild>
 						<View className='w-full rounded-3xl p-4 mt-4 flex-1 flex-col gap-4 mb-4' style={{ backgroundColor: colors.surface, ...elevation.card }}>

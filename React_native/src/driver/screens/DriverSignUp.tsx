@@ -1,10 +1,11 @@
 import React, { useState } from 'react';
-import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, Text } from 'react-native';
+import { ActivityIndicator, Keyboard, Pressable, Text } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useDispatch, useSelector } from 'react-redux';
 import { register } from '../../redux/slices/driver/authSlice';
 import { useTheme } from '../../theme/useTheme';
 import AppTextField from '../../shared/components/AppTextField';
+import KeyboardScreen from '../../shared/components/KeyboardScreen';
 
 const fields = [
   ['name', 'الاسم بالكامل'], ['username', 'اسم المستخدم'], ['phone', 'رقم الهاتف'],
@@ -28,16 +29,16 @@ export default function DriverSignUp({ navigation }: any) {
     const digits = values.phone.replace(/\s+/g, '').replace(/^0/, '');
     if (!/^(10|11|12|15)\d{8}$/.test(digits)) return setError('أدخل رقم هاتف مصري صحيح.');
     setError('');
-    try { await (dispatch as any)((register as any)({ ...values, phone: `+20${digits}`, password })).unwrap(); }
+    try {
+      await (dispatch as any)((register as any)({ ...values, phone: `+20${digits}`, password })).unwrap();
+      Keyboard.dismiss();
+    }
     catch (requestError: any) { setError(requestError?.message || 'تعذر إنشاء الحساب.'); }
   };
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: theme.colors.background }}>
-      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : 'height'} keyboardVerticalOffset={Platform.OS === 'ios' ? 8 : 0}>
-        <ScrollView
-          style={{ flex: 1 }}
+      <KeyboardScreen
           contentContainerStyle={{ flexGrow: 1, padding: 24, paddingBottom: 40, gap: 12 }}
-          keyboardShouldPersistTaps='handled'
           showsVerticalScrollIndicator={false}
         >
           <Text style={{ ...theme.typography.display, color: theme.colors.textPrimary, textAlign: 'center' }}>إنشاء حساب سائق</Text>
@@ -57,11 +58,10 @@ export default function DriverSignUp({ navigation }: any) {
           <Pressable onPress={submit} disabled={loading} style={{ alignItems: 'center', padding: 15, borderRadius: 12, backgroundColor: theme.colors.primary, opacity: loading ? .6 : 1 }}>
             {loading ? <ActivityIndicator color={theme.colors.onPrimary} /> : <Text style={{ ...theme.typography.subtitle, color: theme.colors.onPrimary, fontWeight: '800' }}>إنشاء الحساب</Text>}
           </Pressable>
-          <Pressable onPress={() => navigation.navigate('Login')}>
+          <Pressable onPress={() => { Keyboard.dismiss(); navigation.navigate('Login'); }}>
             <Text style={{ ...theme.typography.body, color: theme.colors.textSecondary, textAlign: 'center' }}>لديك حساب بالفعل؟ سجل الدخول</Text>
           </Pressable>
-        </ScrollView>
-      </KeyboardAvoidingView>
+      </KeyboardScreen>
     </SafeAreaView>
   );
 }

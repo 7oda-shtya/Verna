@@ -1,5 +1,5 @@
 import React, { useRef, useState } from 'react';
-import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, SafeAreaView, ScrollView, Text, View } from 'react-native';
+import { ActivityIndicator, Keyboard, Pressable, SafeAreaView, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useDispatch } from 'react-redux';
 import { resetPasswordRequest } from '../../api/auth.api';
@@ -9,6 +9,7 @@ import useCountdown from '../../hooks/useCountdown';
 import AppTextField from '../components/AppTextField';
 import { useTheme } from '../../theme/useTheme';
 import AuthBackdrop from '../components/AuthBackdrop';
+import KeyboardScreen from '../components/KeyboardScreen';
 
 const OTP_ERRORS = ['OTP_EXPIRED', 'OTP_INVALID', 'OTP_LOCKED'];
 
@@ -27,6 +28,7 @@ export default function NewPasswordScreen({ navigation, route }) {
 	const countdown = useCountdown();
 
 	const handleBack = () => {
+		Keyboard.dismiss();
 		if (navigation.canGoBack()) {
 			navigation.goBack();
 			return;
@@ -51,6 +53,7 @@ export default function NewPasswordScreen({ navigation, route }) {
 		setRateLimited(false);
 		try {
 			await resetPasswordRequest(phone, code, newPassword);
+			Keyboard.dismiss();
 			if (accountMode) await dispatch(logout()).unwrap();
 			navigation.replace('Login', { confirmation: 'تم تغيير كلمة السر بنجاح. يمكنك تسجيل الدخول الآن.', phone });
 		} catch (resetError) {
@@ -72,8 +75,7 @@ export default function NewPasswordScreen({ navigation, route }) {
 	return (
 		<SafeAreaView style={{ flex: 1, backgroundColor: colors.background }}>
 			<AuthBackdrop>
-				<KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
-					<ScrollView contentContainerStyle={{ flexGrow: 1, justifyContent: 'center', padding: 24 }} keyboardShouldPersistTaps='handled' keyboardDismissMode='on-drag'>
+				<KeyboardScreen contentContainerStyle={{ justifyContent: 'center', padding: 24 }}>
 						<View style={{ ...theme.components.card, width: '100%', maxWidth: 448, alignSelf: 'center', padding: 22, gap: 16, backgroundColor: colors.overlay, borderRadius: 20 }}>
 							<Pressable disabled={loading} onPress={handleBack} style={{ alignSelf: 'flex-start', minHeight: 44, justifyContent: 'center' }}>
 								<Ionicons name='arrow-back' size={24} color={colors.textPrimary} />
@@ -86,7 +88,7 @@ export default function NewPasswordScreen({ navigation, route }) {
 							{recoveryRequired ? (
 								<View style={{ gap: 10 }}>
 									<Text style={{ color: colors.error, textAlign: 'center' }}>انتهت صلاحية رمز التحقق، اطلب رمز جديد</Text>
-									<Pressable onPress={() => navigation.navigate('ForgotPassword', { accountMode, phone })} style={{ minHeight: 48, alignItems: 'center', justifyContent: 'center', borderRadius: 14, backgroundColor: colors.primary }}>
+									<Pressable onPress={() => { Keyboard.dismiss(); navigation.navigate('ForgotPassword', { accountMode, phone }); }} style={{ minHeight: 48, alignItems: 'center', justifyContent: 'center', borderRadius: 14, backgroundColor: colors.primary }}>
 										<Text style={{ color: colors.onPrimary, fontWeight: '800' }}>اطلب رمز جديد</Text>
 									</Pressable>
 								</View>
@@ -96,8 +98,7 @@ export default function NewPasswordScreen({ navigation, route }) {
 								{loading ? <ActivityIndicator color={colors.onPrimary} /> : <Text style={{ ...theme.components.primaryButtonText, textAlign: 'center' }}>تعيين كلمة السر الجديدة</Text>}
 							</Pressable>
 						</View>
-					</ScrollView>
-				</KeyboardAvoidingView>
+				</KeyboardScreen>
 			</AuthBackdrop>
 		</SafeAreaView>
 	);

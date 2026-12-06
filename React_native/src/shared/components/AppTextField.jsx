@@ -125,8 +125,8 @@ export default function AppTextField({
 		alignItems: multiline || preset.multiline ? 'flex-start' : 'center',
 		borderRadius: 14,
 		borderWidth: 1.5,
-		borderColor: isInvalid ? colors.error : focused ? colors.borderFocused : colors.border,
-		backgroundColor: colors.surface,
+		borderColor: isInvalid ? colors.error : focused ? colors.borderFocused : colors.inputBorder,
+		backgroundColor: colors.inputBackground,
 		paddingHorizontal: 12,
 		opacity: disabled ? 0.6 : 1,
 		...fieldStyle,
@@ -153,6 +153,10 @@ export default function AppTextField({
 						setFocused(false);
 						onBlur?.(event);
 					}}
+					placeholderTextColor={inputProps.placeholderTextColor ?? colors.placeholder}
+					selectionColor={inputProps.selectionColor ?? colors.primary}
+					cursorColor={inputProps.cursorColor ?? colors.primary}
+					keyboardAppearance={inputProps.keyboardAppearance ?? theme.mode}
 					style={[
 						{
 							flex: 1,

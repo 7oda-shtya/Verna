@@ -1,13 +1,17 @@
-import React, { useCallback, useEffect, useState } from 'react'
+import React, { useCallback, useState } from 'react'
+import { useFocusEffect } from '@react-navigation/native'
 import { ActivityIndicator, FlatList, Pressable, RefreshControl, Text, View } from 'react-native'
 import { Ionicons } from '@expo/vector-icons'
 import DriverHeader from '../components/DriverHeader'
 import client from '../../api/client'
 import { useTheme } from '../../theme/useTheme'
+import { navigateForNotification } from '../../notifications/notificationRouting'
+import { useTabBarSpace } from '../../navigation/useTabBarSpace'
 
 const DriverNotifications = () => {
 	const { theme } = useTheme()
 	const { colors, shadows: elevation } = theme
+	const tabBarSpace = useTabBarSpace()
 	const [notifications, setNotifications] = useState<any[]>([])
 	const [loading, setLoading] = useState(true)
 	const [refreshing, setRefreshing] = useState(false)
@@ -30,10 +34,9 @@ const DriverNotifications = () => {
 		}
 	}, [])
 
-	useEffect(() => {
-		const timer = setTimeout(loadNotifications, 0)
-		return () => clearTimeout(timer)
-	}, [loadNotifications])
+	useFocusEffect(useCallback(() => {
+		loadNotifications()
+	}, [loadNotifications]))
 
 	const handleMarkAsRead = useCallback(async (notificationId: string) => {
 		setMarkingAsRead(notificationId)
@@ -67,9 +70,14 @@ const DriverNotifications = () => {
 		}
 	}, [])
 
+	const handleNotificationPress = useCallback((item: any) => {
+		if (!item.read) handleMarkAsRead(item.id)
+		navigateForNotification(item, 'DRIVER')
+	}, [handleMarkAsRead])
+
 	const renderNotificationItem = ({ item }: { item: any }) => (
 		<Pressable
-			onPress={() => !item.read && handleMarkAsRead(item.id)}
+			onPress={() => handleNotificationPress(item)}
 			className='rounded-2xl p-4 mb-3 flex-row-reverse items-start gap-3'
 			style={{
 				backgroundColor: item.read ? colors.surface : colors.primaryMuted,
@@ -98,7 +106,10 @@ const DriverNotifications = () => {
 				</View>
 			</View>
 			<Pressable
-				onPress={() => handleDelete(item.id)}
+				onPress={event => {
+					event.stopPropagation()
+					handleDelete(item.id)
+				}}
 				className='h-8 w-8 items-center justify-center'>
 				<Ionicons name='trash-outline' size={18} color={colors.error} />
 			</Pressable>
@@ -169,7 +180,7 @@ const DriverNotifications = () => {
 								colors={[colors.primary]}
 							/>
 						}
-						contentContainerStyle={{ paddingBottom: 20 }}
+						contentContainerStyle={{ paddingBottom: Math.max(20, tabBarSpace) }}
 					/>
 				)}
 			</View>

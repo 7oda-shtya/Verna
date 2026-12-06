@@ -2,6 +2,7 @@ import { configureStore } from '@reduxjs/toolkit';
 import themeReducer from './slices/client/themeSlice';
 import libraryReducer from './slices/client/librarySlice';
 import { libraryApi } from './services/libraryApi';
+import chatReducer from './slices/chatSlice';
 const isDriverApp = process.env.APP_VARIANT === 'driver';
 // Both variants expose the same store keys; only their domain reducers differ.
 // eslint-disable-next-line @typescript-eslint/no-require-imports
@@ -15,6 +16,7 @@ const store = configureStore({
     trip: tripReducer,
     theme: themeReducer,
     library: libraryReducer,
+    chat: chatReducer,
     [libraryApi.reducerPath]: libraryApi.reducer,
   },
   middleware: getDefaultMiddleware => getDefaultMiddleware().concat(libraryApi.middleware),

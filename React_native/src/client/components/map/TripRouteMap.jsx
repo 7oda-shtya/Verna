@@ -1,6 +1,7 @@
-import { useState, useMemo, useEffect, useRef, useCallback } from 'react';
+import React, { useState, useMemo, useEffect, useRef, useCallback } from 'react';
 import { Map as MapLibreMap, Camera, ViewAnnotation, GeoJSONSource, Layer } from '@maplibre/maplibre-react-native';
-import { View, Pressable, Text, Modal } from 'react-native';
+import { View, Pressable, Text, Modal, Image } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Animated, { runOnJS, useAnimatedReaction, useSharedValue, withTiming } from 'react-native-reanimated';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import FontAwesome from '@expo/vector-icons/FontAwesome';
@@ -31,9 +32,34 @@ const DEVIATION_RECOMPUTE_MS = 2000;
 const OFF_ROUTE_DISTANCE_M = 60;
 const OFF_ROUTE_SAMPLES_REQUIRED = 3;
 
-const toLngLat = point => [point.lng, point.lat];
+const isValidCoordinate = point => {
+	const lat = Number(point?.lat);
+	const lng = Number(point?.lng);
+	return point?.lat !== null && point?.lat !== undefined && point?.lat !== '' && point?.lng !== null && point?.lng !== undefined && point?.lng !== ''
+		&& Number.isFinite(lat) && Number.isFinite(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180;
+};
+
+const toLngLat = point => [Number(point.lng), Number(point.lat)];
 
 const toRoutePoint = point => ({ lat: Number(point.latitude), lng: Number(point.longitude) });
+
+class MapErrorBoundary extends React.Component {
+	state = { hasError: false };
+
+	static getDerivedStateFromError() {
+		return { hasError: true };
+	}
+
+	componentDidUpdate(previousProps) {
+		if (previousProps.resetKey !== this.props.resetKey && this.state.hasError) {
+			this.setState({ hasError: false });
+		}
+	}
+
+	render() {
+		return this.state.hasError ? this.props.fallback : this.props.children;
+	}
+}
 
 // Local equirectangular projection is accurate enough for the short segments returned by OSRM,
 // avoids a map-matching dependency, and makes nearest-segment work O(number of route points).
@@ -59,14 +85,40 @@ const nearestRoutePoint = (location, route) => {
 	return nearest;
 };
 
-const AnimatedPartyMarker = ({ location }) => {
+const locationTimestamp = location => {
+	const value = location?.timestamp ?? location?.updatedAt ?? location?.createdAt;
+	if (typeof value === 'number' && Number.isFinite(value)) return value;
+	const parsed = Date.parse(value);
+	return Number.isFinite(parsed) ? parsed : 0;
+};
+
+const formatLocationAge = ageMs => {
+	const seconds = Math.max(1, Math.floor(ageMs / 1000));
+	if (seconds < 60) return `${seconds} ثانية`;
+	const minutes = Math.floor(seconds / 60);
+	if (minutes < 60) return `${minutes} دقيقة`;
+	return `${Math.floor(minutes / 60)} ساعة`;
+};
+
+const AnimatedPartyMarker = ({ location, label = 'الطرف الآخر', avatar }) => {
+	const { theme } = useTheme();
+	const { colors } = theme;
 	const [coordinate, setCoordinate] = useState(location);
+	const [now, setNow] = useState(0);
 	const fromLat = useSharedValue(location.lat);
 	const fromLng = useSharedValue(location.lng);
 	const toLat = useSharedValue(location.lat);
 	const toLng = useSharedValue(location.lng);
 	const progress = useSharedValue(1);
 	const latestCoordinate = useRef(location);
+	const timestamp = locationTimestamp(location);
+	const ageMs = Math.max(0, now - timestamp);
+	const isStale = ageMs > 30_000;
+
+	useEffect(() => {
+		const timer = setTimeout(() => setNow(Date.now()), 0);
+		return () => clearTimeout(timer);
+	}, [timestamp]);
 
 	useEffect(() => {
 		const from = latestCoordinate.current;
@@ -87,7 +139,34 @@ const AnimatedPartyMarker = ({ location }) => {
 	);
 
 	useEffect(() => { latestCoordinate.current = coordinate; }, [coordinate]);
-	return <ViewAnnotation lngLat={toLngLat(coordinate)} anchor='center'><Animated.View style={{ width: 18, height: 18, borderRadius: 9, backgroundColor: '#f97316', borderWidth: 3, borderColor: '#fff' }} /></ViewAnnotation>;
+	useEffect(() => {
+		if (!timestamp) return undefined;
+		if (isStale) {
+			const timer = setInterval(() => setNow(Date.now()), 10_000);
+			return () => clearInterval(timer);
+		}
+		const timer = setTimeout(() => setNow(Date.now()), Math.max(1, 30_001 - ageMs));
+		return () => clearTimeout(timer);
+	}, [ageMs, isStale, timestamp]);
+
+	return (
+		<ViewAnnotation lngLat={toLngLat(coordinate)} anchor='bottom'>
+			<View style={{ alignItems: 'center', gap: 4, opacity: isStale ? 0.5 : 1 }}>
+				<View style={{ maxWidth: 190, flexDirection: 'row-reverse', alignItems: 'center', gap: 6, paddingHorizontal: 9, paddingVertical: 6, borderRadius: 999, backgroundColor: colors.overlay, borderColor: colors.border, borderWidth: 1, ...theme.shadows.floating }}>
+					{avatar ? (
+						<Image source={{ uri: avatar }} style={{ width: 24, height: 24, borderRadius: 12, backgroundColor: colors.surfaceElevated }} />
+					) : (
+						<View style={{ width: 24, height: 24, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.primaryMuted }}>
+							<Ionicons name='person' size={14} color={colors.primary} />
+						</View>
+					)}
+					<Text numberOfLines={1} style={{ maxWidth: 140, color: colors.textPrimary, fontSize: 11, fontWeight: '800' }}>{label}</Text>
+				</View>
+				{isStale ? <Text style={{ color: colors.textSecondary, backgroundColor: colors.overlay, paddingHorizontal: 7, paddingVertical: 3, borderRadius: 8, fontSize: 10 }}>آخر تحديث منذ {formatLocationAge(ageMs)}</Text> : null}
+				<Animated.View style={{ width: 22, height: 22, borderRadius: 11, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.error, borderWidth: 3, borderColor: colors.background, ...theme.shadows.floating }} />
+			</View>
+		</ViewAnnotation>
+	);
 };
 
 // Approximates a real-world radius (meters) as a pixel circle-radius via zoom interpolation,
@@ -100,25 +179,25 @@ const TILE_STYLES = {
 		url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
 		title: 'الخريطة العادية',
 		color: '#2563eb',
-		icon: <Ionicons name='map' size={20} color='white' />,
+		icon: 'map',
 	},
 	satellite: {
 		url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
 		title: 'قمر صناعي',
 		color: '#9333ea',
-		icon: <MaterialCommunityIcons name='satellite-variant' size={20} color='white' />,
+		icon: 'satellite-variant',
 	},
 	terrain: {
 		url: 'https://tile.opentopomap.org/{z}/{x}/{y}.png',
 		title: 'تضاريس',
 		color: '#16a34a',
-		icon: <MaterialCommunityIcons name='image-filter-hdr' size={20} color='white' />,
+		icon: 'image-filter-hdr',
 	},
 	dark: {
 		url: 'https://basemaps.cartocdn.com/dark_all/{z}/{x}/{y}.png',
 		title: 'الوضع الداكن',
 		color: '#3f3f46',
-		icon: <Ionicons name='moon' size={20} color='white' />,
+		icon: 'moon',
 	},
 };
 
@@ -202,7 +281,9 @@ const TileModal = ({ currentStyle, onSelect, isModalVisible, onClose }) => {
 								<Text className='font-bold text-xl' style={{ color: colors.textPrimary }}>{item.title}</Text>
 							</View>
 							<View className='w-11 h-11 rounded-xl items-center justify-center' style={{ backgroundColor: item.color }}>
-								{item.icon}
+								{item.icon === 'map' || item.icon === 'moon'
+									? <Ionicons name={item.icon} size={20} color={colors.textPrimary} />
+									: <MaterialCommunityIcons name={item.icon} size={20} color={colors.textPrimary} />}
 							</View>
 						</Pressable>
 					))}
@@ -213,17 +294,31 @@ const TileModal = ({ currentStyle, onSelect, isModalVisible, onClose }) => {
 	);
 };
 
-const TripRouteMap = ({ startPin, endPin, waypoints = [], routeCoordinates = [], onMapPress, userLocation, partyLocation, partyLocations = [], driverLocation, showRouteDeviation = false, tourId }) => {
+const TripRouteMapContent = ({ startPin, endPin, waypoints = [], routeCoordinates = [], onMapPress, userLocation, partyLocation, partyLocations, partyLabel, partyAvatar, userLabel = 'أنا', driverLocation, showRouteDeviation = false, tourId, controlsTop, onMapError }) => {
 	const { theme } = useTheme();
 	const { colors } = theme;
+	const insets = useSafeAreaInsets();
 	const [mapStyle, setMapStyle] = useState('standard');
 	const [isModalVisible, setIsModalVisible] = useState(false);
-
-	const [initialCenter] = useState(() => (startPin ? toLngLat(startPin) : [33.7984, 31.1313]));
+	const safeRoutePoints = useMemo(() => (Array.isArray(routeCoordinates) ? routeCoordinates : [])
+		.map(toRoutePoint)
+		.filter(point => isValidCoordinate(point)), [routeCoordinates]);
+	const safeStartPin = isValidCoordinate(startPin) ? startPin : undefined;
+	const safeEndPin = isValidCoordinate(endPin) ? endPin : undefined;
+	const safeWaypoints = Array.isArray(waypoints) ? waypoints.filter(isValidCoordinate) : [];
+	const safePartyLocations = useMemo(() => (Array.isArray(partyLocations) ? partyLocations : []), [partyLocations]);
+	const safeUserLocation = isValidCoordinate(userLocation) ? userLocation : undefined;
+	const safePartyLocation = isValidCoordinate(partyLocation) ? partyLocation : undefined;
+	const mapControlsTop = controlsTop ?? insets.top + 12;
+	const initialPoint = safeStartPin || safeRoutePoints[0] || (isValidCoordinate(endPin) ? endPin : null);
+	const initialCenter = initialPoint ? toLngLat(initialPoint) : [33.7984, 31.1313];
 	const [mapReady, setMapReady] = useState(false)
 
 	const mapRef = useRef(null);
 	const cameraRef = useRef(null);
+	const initialFitDoneRef = useRef(false);
+	const initialFitTimerRef = useRef(null);
+	const latestCameraPointsRef = useRef([]);
 	const [nearbyPlaces, setNearbyPlaces] = useState([]);
 	const nearbyDebounceRef = useRef(null);
 	const lastNearbyFetchRef = useRef(null); // { center: {lat,lng}, span } of the last request actually sent
@@ -235,7 +330,7 @@ const TripRouteMap = ({ startPin, endPin, waypoints = [], routeCoordinates = [],
 	const [offRouteTrace, setOffRouteTrace] = useState([]);
 	const deviationStateRef = useRef({ lastAt: 0, offRouteSamples: 0 });
 
-	const normalizedRoute = useMemo(() => routeCoordinates.map(toRoutePoint).filter(point => Number.isFinite(point.lat) && Number.isFinite(point.lng)), [routeCoordinates]);
+	const normalizedRoute = safeRoutePoints;
 
 	useEffect(() => {
 		deviationStateRef.current = { lastAt: 0, offRouteSamples: 0 };
@@ -247,7 +342,7 @@ const TripRouteMap = ({ startPin, endPin, waypoints = [], routeCoordinates = [],
 	}, [routeCoordinates, showRouteDeviation]);
 
 	useEffect(() => {
-		if (!showRouteDeviation || !driverLocation || normalizedRoute.length < 2) return;
+		if (!showRouteDeviation || !isValidCoordinate(driverLocation) || normalizedRoute.length < 2) return;
 		const now = Date.now();
 		if (now - deviationStateRef.current.lastAt < DEVIATION_RECOMPUTE_MS) return;
 		deviationStateRef.current.lastAt = now;
@@ -279,35 +374,59 @@ const TripRouteMap = ({ startPin, endPin, waypoints = [], routeCoordinates = [],
 	useEffect(() => () => {
 		if (nearbyDebounceRef.current) clearTimeout(nearbyDebounceRef.current);
 		if (pressPulseTimeoutRef.current) clearTimeout(pressPulseTimeoutRef.current);
+		if (initialFitTimerRef.current) clearTimeout(initialFitTimerRef.current);
 	}, []);
 
 	const handleSelectStyle = style => {
-		setMapReady(false);
 		setMapStyle(style);
 		setIsModalVisible(false);
 		AsyncStorage.setItem(MAP_STYLE_STORAGE_KEY, style);
 	};
+	const recenter = () => fitCameraToPoints(latestCameraPointsRef.current);
 	const routeGeoJSON = {
 		type: 'Feature',
-		geometry: { type: 'LineString', coordinates: routeCoordinates.map(c => [c.longitude, c.latitude]) },
+		geometry: { type: 'LineString', coordinates: normalizedRoute.map(toLngLat) },
 	};
 	const traversedRouteGeoJSON = useMemo(() => ({ type: 'Feature', geometry: { type: 'LineString', coordinates: traversedRoute.map(toLngLat) } }), [traversedRoute]);
 	const offRouteGeoJSON = useMemo(() => ({ type: 'Feature', geometry: { type: 'LineString', coordinates: offRouteTrace.map(toLngLat) } }), [offRouteTrace]);
 
-	const routeBounds = useMemo(() => {
-		const points = routeCoordinates
-			.map(point => [Number(point.longitude), Number(point.latitude)])
-			.filter(([lng, lat]) => Number.isFinite(lng) && Number.isFinite(lat));
-		if (points.length < 2) return null;
-		const lngs = points.map(([lng]) => lng);
-		const lats = points.map(([, lat]) => lat);
-		return [
-			Math.min(...lngs),
-			Math.min(...lats),
-			Math.max(...lngs),
-			Math.max(...lats),
-		];
-	}, [routeCoordinates]);
+	const visiblePartyLocations = useMemo(
+		() => (safePartyLocations.length ? safePartyLocations : safePartyLocation ? [safePartyLocation] : []).filter(isValidCoordinate),
+		[safePartyLocations, safePartyLocation],
+	);
+	const cameraPoints = useMemo(() => [
+		...normalizedRoute,
+		...(safeStartPin ? [safeStartPin] : []),
+		...(safeEndPin ? [safeEndPin] : []),
+		...(safeUserLocation ? [safeUserLocation] : []),
+		...visiblePartyLocations,
+	], [normalizedRoute, safeEndPin, safeStartPin, safeUserLocation, visiblePartyLocations]);
+
+	useEffect(() => {
+		latestCameraPointsRef.current = cameraPoints;
+	}, [cameraPoints]);
+
+	const fitCameraToPoints = useCallback((points, duration = 850) => {
+		const validPoints = points.filter(isValidCoordinate);
+		if (!validPoints.length) return;
+		if (validPoints.length === 1) {
+			cameraRef.current?.setCamera({ centerCoordinate: toLngLat(validPoints[0]), zoomLevel: 14, animationDuration: duration });
+			return;
+		}
+		const lngs = validPoints.map(point => Number(point.lng));
+		const lats = validPoints.map(point => Number(point.lat));
+		let west = Math.min(...lngs);
+		let east = Math.max(...lngs);
+		let south = Math.min(...lats);
+		let north = Math.max(...lats);
+		if (west === east) { west -= 0.001; east += 0.001; }
+		if (south === north) { south -= 0.001; north += 0.001; }
+		cameraRef.current?.fitBounds([west, south, east, north], {
+			padding: { top: 100, right: 72, bottom: 300, left: 72 },
+			duration,
+			easing: 'ease',
+		});
+	}, []);
 
 	const mapStyleJSON = useMemo(
 		() => JSON.stringify(buildMapStyle(TILE_STYLES[mapStyle].url)),
@@ -315,13 +434,22 @@ const TripRouteMap = ({ startPin, endPin, waypoints = [], routeCoordinates = [],
 	);
 
 	useEffect(() => {
-		if (!mapReady || !routeBounds) return;
-		cameraRef.current?.fitBounds(routeBounds, {
-			padding: { top: 250, right: 96, bottom: 170, left: 96 },
-			duration: 850,
-			easing: 'ease',
-		});
-	}, [mapReady, routeBounds]);
+		if (!mapReady || initialFitDoneRef.current) return;
+		const hasBothLiveLocations = safeUserLocation && visiblePartyLocations.length > 0;
+		if (hasBothLiveLocations) {
+			if (initialFitTimerRef.current) clearTimeout(initialFitTimerRef.current);
+			fitCameraToPoints(cameraPoints);
+			initialFitDoneRef.current = true;
+			return;
+		}
+		if (!initialFitTimerRef.current) {
+			initialFitTimerRef.current = setTimeout(() => {
+				fitCameraToPoints(latestCameraPointsRef.current);
+				initialFitDoneRef.current = true;
+				initialFitTimerRef.current = null;
+			}, 1800);
+		}
+	}, [cameraPoints, fitCameraToPoints, mapReady, safeUserLocation, visiblePartyLocations.length]);
 
 	// bounds: [west, south, east, north], as returned by MapLibre's getBounds()/onRegionDidChange
 	const fetchNearbyPlaces = useCallback((bounds) => {
@@ -368,7 +496,7 @@ const TripRouteMap = ({ startPin, endPin, waypoints = [], routeCoordinates = [],
 
 	const nearbyGeoJSON = useMemo(() => ({
 		type: 'FeatureCollection',
-		features: nearbyPlaces.map(place => ({
+		features: nearbyPlaces.filter(isValidCoordinate).map(place => ({
 			type: 'Feature',
 			geometry: { type: 'Point', coordinates: [place.lng, place.lat] },
 			// pre-shaped to presentation forms so MapLibre Native's own (unreliable) Arabic shaping is bypassed
@@ -390,7 +518,6 @@ const TripRouteMap = ({ startPin, endPin, waypoints = [], routeCoordinates = [],
 	return (
 		<View style={{ flex: 1 }}>
 			<MapLibreMap
-				key={mapStyle}
 				ref={mapRef}
 				style={{ flex: 1 }}
 				mapStyle={mapStyleJSON}
@@ -398,40 +525,48 @@ const TripRouteMap = ({ startPin, endPin, waypoints = [], routeCoordinates = [],
 					setMapReady(true);
 					mapRef.current?.getBounds().then(fetchNearbyPlaces).catch(() => {});
 				}}
+				onDidFailLoadingMap={() => onMapError?.()}
 				onRegionDidChange={handleRegionDidChange}
 				onPress={e => {
-					const [lng, lat] = e.nativeEvent.lngLat;
+					const [lng, lat] = e.nativeEvent?.lngLat || [];
+					if (!isValidCoordinate({ lat, lng })) return;
 					showPressPulse(lng, lat);
 					onMapPress?.({ latitude: lat, longitude: lng });
 				}}
 			>
 				<Camera ref={cameraRef} initialViewState={{ center: initialCenter, zoom: 13 }} />
-				{mapReady && startPin && (
-					<ViewAnnotation lngLat={toLngLat(startPin)} anchor='bottom'>
+				{mapReady && safeStartPin && (
+					<ViewAnnotation lngLat={toLngLat(safeStartPin)} anchor='bottom'>
 						<PinMarker color='#10b981' />
 					</ViewAnnotation>
 				)}
 
-				{mapReady && endPin && (
-					<ViewAnnotation lngLat={toLngLat(endPin)} anchor='bottom'>
+				{mapReady && safeEndPin && (
+					<ViewAnnotation lngLat={toLngLat(safeEndPin)} anchor='bottom'>
 						<PinMarker color='#ef4444' />
 					</ViewAnnotation>
 				)}
-				{mapReady && userLocation && (
-					<ViewAnnotation lngLat={toLngLat(userLocation)} anchor='center'>
-						<View style={{ width: 16, height: 16, borderRadius: 8, backgroundColor: '#22d3ee', borderWidth: 3, borderColor: '#fff' }} />
+				{mapReady && safeUserLocation && (
+					<ViewAnnotation lngLat={toLngLat(safeUserLocation)} anchor='bottom'>
+						<View style={{ alignItems: 'center', gap: 4 }}>
+							<View style={{ flexDirection: 'row-reverse', alignItems: 'center', gap: 5, paddingHorizontal: 9, paddingVertical: 5, borderRadius: 999, backgroundColor: colors.overlay, borderColor: colors.border, borderWidth: 1, ...theme.shadows.floating }}>
+								<Ionicons name='navigate' size={13} color={colors.primary} />
+								<Text style={{ color: colors.textPrimary, fontSize: 11, fontWeight: '800' }}>{safeUserLocation.label || userLabel}</Text>
+							</View>
+							<View style={{ width: 18, height: 18, borderRadius: 9, backgroundColor: colors.primary, borderWidth: 3, borderColor: colors.background, ...theme.shadows.floating }} />
+						</View>
 					</ViewAnnotation>
 				)}
-				{mapReady && (partyLocations.length ? partyLocations : partyLocation ? [partyLocation] : []).map(location => (
-					<AnimatedPartyMarker key={location.userId || `${location.lat}:${location.lng}`} location={location} />
+				{mapReady && visiblePartyLocations.map(location => (
+					<AnimatedPartyMarker key={location.userId || `${location.lat}:${location.lng}`} location={location} label={location.name || partyLabel} avatar={location.avatar || partyAvatar} />
 				))}
 
-				{mapReady && waypoints.map((wp, i) => wp && (
+				{mapReady && safeWaypoints.map((wp, i) => (
 					<ViewAnnotation key={i} lngLat={toLngLat(wp)} anchor='bottom'>
 						<PinMarker color='#3b82f6' size={20} />
 					</ViewAnnotation>
 				))}
-				{mapReady && routeCoordinates.length > 0 && (
+				{mapReady && normalizedRoute.length > 0 && (
 					<GeoJSONSource id='routeSource' data={routeGeoJSON}>
 						<Layer type='line' paint={{ 'line-color': '#0A84FF', 'line-width': 4 }} />
 					</GeoJSONSource>
@@ -538,8 +673,7 @@ const TripRouteMap = ({ startPin, endPin, waypoints = [], routeCoordinates = [],
 				<TourTarget tourId={tourId} targetId='mapStyle' asChild>
 					<Pressable
 						onPress={() => setIsModalVisible(true)}
-						className='absolute top-4 left-3 w-11 h-11 rounded-full items-center justify-center'
-						style={{ backgroundColor: colors.overlay, ...theme.shadows.floating }}
+						style={{ position: 'absolute', top: mapControlsTop, left: 12, width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.overlay, ...theme.shadows.floating }}
 					>
 						<Ionicons name='layers' size={20} color={colors.textPrimary} />
 					</Pressable>
@@ -547,12 +681,19 @@ const TripRouteMap = ({ startPin, endPin, waypoints = [], routeCoordinates = [],
 			) : (
 				<Pressable
 					onPress={() => setIsModalVisible(true)}
-					className='absolute top-4 left-3 w-11 h-11 rounded-full items-center justify-center'
-					style={{ backgroundColor: colors.overlay, ...theme.shadows.floating }}
+					style={{ position: 'absolute', top: mapControlsTop, left: 12, width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.overlay, ...theme.shadows.floating }}
 				>
 					<Ionicons name='layers' size={20} color={colors.textPrimary} />
 				</Pressable>
 			)}
+
+			<Pressable
+				onPress={recenter}
+				accessibilityRole='button'
+				accessibilityLabel='إعادة توسيط الخريطة'
+				style={{ position: 'absolute', top: mapControlsTop + 122, right: 12, width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.overlay, ...theme.shadows.floating }}>
+				<Ionicons name='locate' size={20} color={colors.primary} />
+			</Pressable>
 
 			<TileModal
 				isModalVisible={isModalVisible}
@@ -564,4 +705,26 @@ const TripRouteMap = ({ startPin, endPin, waypoints = [], routeCoordinates = [],
 	);
 };
 
-export default TripRouteMap;
+export default function TripRouteMap(props) {
+	const { theme } = useTheme();
+	const [attempt, setAttempt] = useState(0);
+	const [mapFailed, setMapFailed] = useState(false);
+	const retry = () => {
+		setMapFailed(false);
+		setAttempt(value => value + 1);
+	};
+	const fallback = (
+		<View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: 12, padding: 24, backgroundColor: theme.colors.surface }}>
+			<Text style={{ color: theme.colors.textSecondary, textAlign: 'center' }}>تعذر تحميل الخريطة</Text>
+			<Pressable onPress={retry} style={{ paddingHorizontal: 16, paddingVertical: 10, borderRadius: 12, backgroundColor: theme.colors.primary }}>
+				<Text style={{ color: theme.colors.onPrimary, fontWeight: '700' }}>إعادة المحاولة</Text>
+			</Pressable>
+		</View>
+	);
+	if (mapFailed) return fallback;
+	return (
+		<MapErrorBoundary key={attempt} resetKey={attempt} fallback={fallback}>
+			<TripRouteMapContent {...props} onMapError={() => setMapFailed(true)} />
+		</MapErrorBoundary>
+	);
+}

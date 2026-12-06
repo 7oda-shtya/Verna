@@ -1,9 +1,9 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, AppState, RefreshControl, ScrollView, Text, Pressable, View } from 'react-native';
+import { ActivityIndicator, AppState, Image, RefreshControl, ScrollView, Text, Pressable, View } from 'react-native';
 // Header now provides the top safe-area inset itself (same as the client app's pattern:
 // Header renders its own SafeAreaView edges=['top']), so this screen's root is a plain View
 // instead of wrapping in a second SafeAreaView — that would have double-padded the top.
-import { useFocusEffect, useIsFocused, useNavigation } from '@react-navigation/native';
+import { useFocusEffect, useIsFocused, useNavigation, useRoute } from '@react-navigation/native';
 import { useDispatch, useSelector, useStore } from 'react-redux';
 import { Ionicons } from '@expo/vector-icons';
 import * as Notifications from 'expo-notifications';
@@ -15,14 +15,24 @@ import { updateClientInfo } from '../../redux/slices/client/authSlice';
 import { emit, on } from '../../client/services/socket.service';
 import client from '../../api/client';
 import { setDriverFeedSubscribed, wasTripPushReceivedRecently } from '../services/driverTripAlerts';
+import { useTabBarSpace } from '../../navigation/useTabBarSpace';
+import Toast from '../../shared/components/Toast';
+
+const getLeaderboardInitials = (item: any): string => {
+  const label = item?.user?.name?.trim() || item?.user?.username?.trim();
+  return label ? label.split(/\s+/).slice(0, 2).map((part: string) => part[0]).join('') : String(item?.rank ?? '?');
+};
 
 export default function DriverHome() {
   const dispatch = useDispatch<any>();
   const store = useStore<any>();
   const navigation = useNavigation<any>();
+  const route = useRoute<any>();
   const isFocused = useIsFocused();
   const [appState, setAppState] = useState(AppState.currentState);
   const { theme } = useTheme();
+  const user = useSelector((state: any) => state.auth || {});
+  const tabBarSpace = useTabBarSpace();
   // Defensive defaults: guards against a stale/mismatched Redux store shape
   // (e.g. right after a Fast Refresh that didn't fully re-init the store for
   // the correct APP_VARIANT) crashing the whole screen. If you ever see this
@@ -39,6 +49,8 @@ export default function DriverHome() {
   const [refreshing, setRefreshing] = useState(false);
   const [socketTripIds, setSocketTripIds] = useState<Set<string>>(() => new Set());
   const [leaderboard, setLeaderboard] = useState([]);
+  const [myRank, setMyRank] = useState<number | null>(null);
+  const [myTripCount, setMyTripCount] = useState(0);
   const [loadingLeaderboard, setLoadingLeaderboard] = useState(true);
 
   const refresh = useCallback(async (pullToRefresh = false) => {
@@ -56,9 +68,14 @@ export default function DriverHome() {
     try {
       setLoadingLeaderboard(true);
       const response = await client.get('/shared/leaderboard');
-      setLeaderboard(response.data?.data?.currentWeek?.top10 ?? []);
+      const currentWeek = response.data?.data?.currentWeek;
+      setLeaderboard(currentWeek?.top10 ?? []);
+      setMyRank(currentWeek?.myRank ?? null);
+      setMyTripCount(currentWeek?.myTripCount ?? 0);
     } catch {
       setLeaderboard([]);
+      setMyRank(null);
+      setMyTripCount(0);
     } finally {
       setLoadingLeaderboard(false);
     }
@@ -136,7 +153,8 @@ export default function DriverHome() {
 
   return <View style={{ flex: 1, backgroundColor: theme.colors.background }}>
   <DriverHeader />
-  <ScrollView style={{ flex: 1, backgroundColor: theme.colors.background }} contentContainerStyle={{ paddingHorizontal: 18, paddingBottom: 110, gap: 14 }} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => refresh(true)} tintColor={theme.colors.primary} />}>
+  <Toast message={route.params?.toast} visible={Boolean(route.params?.toast)} onHide={() => navigation.setParams({ toast: undefined })} />
+  <ScrollView style={{ flex: 1, backgroundColor: theme.colors.background }} contentContainerStyle={{ paddingHorizontal: 18, paddingBottom: Math.max(110, tabBarSpace), gap: 14 }} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => refresh(true)} tintColor={theme.colors.primary} />}>
     {isPendingReview ? (
       <Pressable onPress={() => navigation.navigate('KycUpload')} style={{ flexDirection: 'row-reverse', alignItems: 'center', gap: 10, padding: 14, borderRadius: 14, backgroundColor: theme.colors.warningMuted, borderColor: theme.colors.warning, borderWidth: theme.borderWidths.subtle }}>
         <Ionicons name='time-outline' size={22} color={theme.colors.warning} />
@@ -163,7 +181,7 @@ export default function DriverHome() {
       }}
     >
       <View style={{ width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: isOnline ? theme.colors.success : theme.colors.surfaceElevated }}>
-        <Ionicons name={isOnline ? 'radio' : 'radio-outline'} size={20} color={isOnline ? '#fff' : theme.colors.textSecondary} />
+        <Ionicons name={isOnline ? 'radio' : 'radio-outline'} size={20} color={isOnline ? theme.colors.onPrimary : theme.colors.textSecondary} />
       </View>
       <View style={{ flex: 1 }}>
         <Text style={{ color: isOnline ? theme.colors.success : theme.colors.textPrimary, fontWeight: '800', textAlign: 'right' }}>
@@ -194,9 +212,30 @@ export default function DriverHome() {
         <Text style={{ fontWeight: 'bold', fontSize: 16, color: theme.colors.textPrimary }}>الأكثر نشاطًا هذا الأسبوع</Text>
         <Ionicons name='trophy-outline' size={20} color={theme.colors.warning} />
       </View>
-      {loadingLeaderboard ? <View style={{ alignItems: 'center', justifyContent: 'center', paddingVertical: 24 }}><ActivityIndicator color={theme.colors.primary} /></View> : leaderboard.length ? <View style={{ gap: 12 }}>{leaderboard.slice(0, 5).map((item: any) => (
-        <View key={`${item.id}-${item.rank}`} style={{ flexDirection: 'row-reverse', alignItems: 'center', justifyContent: 'space-between', borderRadius: 12, paddingHorizontal: 12, paddingVertical: 10, backgroundColor: theme.colors.surfaceElevated }}><View style={{ flexDirection: 'row-reverse', alignItems: 'center', gap: 8 }}><View style={{ width: 32, height: 32, alignItems: 'center', justifyContent: 'center', borderRadius: 16, backgroundColor: theme.colors.primaryMuted }}><Text style={{ fontWeight: 'bold', color: theme.colors.primary }}>{item.rank}</Text></View><Text style={{ fontWeight: '600', color: theme.colors.textPrimary }}>{item?.user?.name ?? 'مستخدم'}</Text></View><Text style={{ fontWeight: 'bold', color: theme.colors.textSecondary }}>{item.tripCount} رحلة</Text></View>
-      ))}</View> : <Text style={{ fontSize: 13, color: theme.colors.textSecondary }}>لا توجد بيانات لليدر بورد حالياً.</Text>}
+      {loadingLeaderboard ? <View style={{ alignItems: 'center', justifyContent: 'center', paddingVertical: 24 }}><ActivityIndicator color={theme.colors.primary} /></View> : leaderboard.length ? <View style={{ gap: 12 }}>{leaderboard.slice(0, 5).map((item: any) => {
+        const rankColor = item.rank === 1 ? theme.colors.warning : item.rank === 2 ? theme.colors.textSecondary : item.rank === 3 ? theme.colors.error : theme.colors.primary;
+        const isMe = Boolean(item.isMe || (user.id && (item.id === user.id || item.user?.id === user.id)));
+        const name = item.user?.name?.trim() || item.user?.username?.trim() || 'مستخدم';
+        return (
+          <View key={`${item.id}-${item.rank}`} style={{ flexDirection: 'row-reverse', alignItems: 'center', justifyContent: 'space-between', borderRadius: 14, paddingHorizontal: 14, paddingVertical: 12, backgroundColor: isMe ? theme.colors.primaryMuted : item.rank === 1 ? theme.colors.warningMuted : theme.colors.surfaceElevated, borderColor: isMe ? theme.colors.primary : item.rank === 1 ? theme.colors.warning : theme.colors.border, borderWidth: theme.borderWidths.subtle }}>
+            <View style={{ flexDirection: 'row-reverse', alignItems: 'center', gap: 10, flex: 1 }}>
+              <View style={{ width: 36, height: 36, alignItems: 'center', justifyContent: 'center', borderRadius: 18, backgroundColor: item.rank <= 3 ? theme.colors.overlay : theme.colors.primaryMuted }}>
+                <Text style={{ fontWeight: '800', color: rankColor }}>{item.rank <= 3 ? '★' : item.rank}</Text>
+              </View>
+              {item.user?.avatar ? <Image source={{ uri: item.user.avatar }} style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: theme.colors.surfaceElevated }} /> : (
+                <View style={{ width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center', backgroundColor: theme.colors.surfaceElevated }}>
+                  <Text style={{ color: theme.colors.primary, fontWeight: '800' }}>{getLeaderboardInitials(item)}</Text>
+                </View>
+              )}
+              <View style={{ flex: 1, alignItems: 'flex-end' }}>
+                <Text numberOfLines={1} style={{ fontWeight: '700', color: theme.colors.textPrimary }}>{name}</Text>
+                {item.user?.username ? <Text numberOfLines={1} style={{ color: theme.colors.textSecondary, fontSize: 11 }}>@{item.user.username}</Text> : null}
+              </View>
+            </View>
+            <Text style={{ fontWeight: '800', color: theme.colors.textSecondary }}>{item.tripCount} رحلة</Text>
+          </View>
+        );
+      })}{myRank !== null && myRank > 5 ? <Text style={{ color: theme.colors.textSecondary, textAlign: 'right', fontSize: 12 }}>ترتيبك: #{myRank} · {myTripCount} رحلة</Text> : null}</View> : <Text style={{ fontSize: 13, color: theme.colors.textSecondary }}>لا توجد بيانات لليدر بورد حالياً.</Text>}
     </View>
 
     {!isPendingReview && (error || statusError) ? (

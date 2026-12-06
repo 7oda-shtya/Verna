@@ -5,6 +5,7 @@ import { StatusBar } from 'expo-status-bar'
 import { useTheme } from '../theme/useTheme'
 import OtpVerificationScreen from '../shared/screens/OtpVerificationScreen'
 import { updateClientInfo } from '../redux/slices/client/authSlice'
+import { flushPendingNavigation, navigationRef } from './navigationRef'
 
 const AppNavigator = process.env.APP_VARIANT === 'driver'
 	? (
@@ -50,7 +51,7 @@ const RootNavigator = () => {
 	return (
 		<>
 			<StatusBar style={theme.statusBarStyle} />
-			<NavigationContainer theme={navigationTheme}>
+			<NavigationContainer ref={navigationRef} onReady={flushPendingNavigation} theme={navigationTheme}>
 				{isAuthenticated
 					? (isPhoneVerified
 						? <AppNavigator key={process.env.APP_VARIANT === 'driver' ? 'driver' : 'client'} />

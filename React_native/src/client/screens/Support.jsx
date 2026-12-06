@@ -1,11 +1,13 @@
 import React, { useState } from 'react';
-import { ActivityIndicator, Image, KeyboardAvoidingView, Platform, Pressable, Text, View } from 'react-native';
+import { ActivityIndicator, Image, Keyboard, Pressable, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import * as ImagePicker from 'expo-image-picker';
 import { sendSupportMessageRequest } from '../../api/support.api';
 import { useTheme } from '../../theme/useTheme';
 import AppTextField from '../../shared/components/AppTextField';
+import KeyboardScreen from '../../shared/components/KeyboardScreen';
+import KeyboardStickyCard from '../../shared/components/KeyboardStickyCard';
 
 export default function Support({ navigation }) {
   const { theme } = useTheme();
@@ -62,9 +64,10 @@ export default function Support({ navigation }) {
 
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: colors.background }}>
-      <KeyboardAvoidingView style={{ flex: 1, padding: 20 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      <View style={{ flex: 1 }}>
+        <KeyboardScreen contentContainerStyle={{ padding: 20, paddingBottom: 108 }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 24 }}>
-          <Pressable onPress={() => navigation.goBack()}><Ionicons name='arrow-back' size={25} color={colors.textPrimary} /></Pressable>
+          <Pressable onPress={() => { Keyboard.dismiss(); navigation.goBack(); }}><Ionicons name='arrow-back' size={25} color={colors.textPrimary} /></Pressable>
           <Text style={{ color: colors.textPrimary, fontSize: 23, fontWeight: '800' }}>المساعدة والدعم</Text>
         </View>
         <View style={{ ...theme.components.card, padding: 20, gap: 14 }}>
@@ -85,7 +88,7 @@ export default function Support({ navigation }) {
             <View style={{ position: 'relative', alignSelf: 'stretch' }}>
               <Image source={{ uri: attachment.uri }} style={{ width: '100%', height: 150, borderRadius: 14 }} resizeMode='cover' />
               <Pressable onPress={() => setAttachment(null)} style={{ position: 'absolute', top: 8, left: 8, width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.backdrop }}>
-                <Ionicons name='close' size={20} color='#fff' />
+                <Ionicons name='close' size={20} color={colors.onPrimary} />
               </Pressable>
             </View>
           ) : (
@@ -97,11 +100,14 @@ export default function Support({ navigation }) {
           <Text style={{ color: colors.textMuted, fontSize: 12 }}>{question.length}/2000</Text>
           {error ? <Text style={{ color: colors.error, textAlign: 'center' }}>{error}</Text> : null}
           {message ? <Text style={{ color: colors.success, textAlign: 'center' }}>{message}</Text> : null}
-          <Pressable disabled={loading} onPress={send} style={{ ...theme.components.primaryButton, padding: 15, opacity: loading ? 0.65 : 1 }}>
+        </View>
+        </KeyboardScreen>
+        <KeyboardStickyCard style={{ paddingHorizontal: 20, paddingBottom: 10 }} cardStyle={{ padding: 8 }}>
+          <Pressable disabled={loading} onPress={send} style={{ ...theme.components.primaryButton, minHeight: 48, padding: 15, opacity: loading ? 0.65 : 1 }}>
             {loading ? <ActivityIndicator color={colors.onPrimary} /> : <Text style={{ ...theme.components.primaryButtonText, textAlign: 'center' }}>إرسال للدعم</Text>}
           </Pressable>
-        </View>
-      </KeyboardAvoidingView>
+        </KeyboardStickyCard>
+      </View>
     </SafeAreaView>
   );
 }

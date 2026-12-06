@@ -9,13 +9,14 @@ import Animated, {
 } from 'react-native-reanimated';
 import { useTheme } from '../../theme/useTheme';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useSelector } from 'react-redux';
+import { useDispatch, useSelector } from 'react-redux';
 import { ACTIVE_TRIP_STATUSES } from '../../redux/slices/client/tripSlice';
+import { fetchUnreadChatCount } from '../../redux/slices/chatSlice';
 
 const TABS = [
   { name: 'Home', icon: 'home-outline', activeIcon: 'home', label: 'الرئيسية' },
   { name: 'History', icon: 'time-outline', activeIcon: 'time', label: 'رحلاتي' },
-  { name: 'Favorites', icon: 'heart-outline', activeIcon: 'heart', label: 'المفضلة' },
+  { name: 'Chats', icon: 'chatbubbles-outline', activeIcon: 'chatbubbles', label: 'المحادثات' },
   { name: 'Notifications', icon: 'notifications-outline', activeIcon: 'notifications', label: 'الإخطارات' },
   { name: 'Profile', icon: 'person-outline', activeIcon: 'person', label: 'حسابي' },
 ];
@@ -33,6 +34,7 @@ const TabButton = ({
   colors,
   theme,
   hasActiveTrip,
+  unreadChats,
   onPress,
   onLayout,
 }) => {
@@ -91,6 +93,11 @@ const TabButton = ({
             }}
           />
         ) : null}
+        {route.name === 'Chats' && unreadChats > 0 ? (
+          <View style={{ position: 'absolute', top: -7, right: -12, minWidth: 17, height: 17, paddingHorizontal: 4, borderRadius: 9, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.error, borderColor: colors.overlay, borderWidth: 1.5 }}>
+            <Text style={{ color: colors.onPrimary, fontSize: 9, fontWeight: '800' }}>{unreadChats > 99 ? '99+' : unreadChats}</Text>
+          </View>
+        ) : null}
       </Animated.View>
       <Animated.Text
         style={[
@@ -109,6 +116,8 @@ const Navigation = ({ state, navigation }) => {
   const { colors, shadows: elevation } = theme;
   const insets = useSafeAreaInsets();
   const currentTripStatus = useSelector(state => state.trip?.currentTrip?.status);
+  const unreadChats = useSelector(state => state.chat?.unreadCount || 0);
+  const dispatch = useDispatch();
   const hasActiveTrip = ACTIVE_TRIP_STATUSES.includes(String(currentTripStatus || '').toLowerCase());
   const tabLayouts = useRef([]);
   const transitionTimer = useRef(null);
@@ -117,6 +126,10 @@ const Navigation = ({ state, navigation }) => {
 
   const pillX = useSharedValue(0);
   const pillWidth = useSharedValue(0);
+
+  useEffect(() => {
+    dispatch(fetchUnreadChatCount());
+  }, [dispatch]);
 
   useEffect(() => {
     const layout = tabLayouts.current[state.index];
@@ -203,6 +216,7 @@ const Navigation = ({ state, navigation }) => {
             colors={colors}
             theme={theme}
             hasActiveTrip={hasActiveTrip}
+            unreadChats={unreadChats}
             onPress={() => handleTabPress(route, index)}
             onLayout={e => {
               const { x, width } = e.nativeEvent.layout;

@@ -1,14 +1,16 @@
 import React, { useEffect, useState } from 'react';
-import { ActivityIndicator, Animated, Easing, Modal, Pressable, Text, useWindowDimensions, View } from 'react-native';
+import { ActivityIndicator, Animated, Easing, Keyboard, Modal, Pressable, Text, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import FontAwesome from '@expo/vector-icons/FontAwesome';
 import { useDispatch } from 'react-redux';
 import { useNavigation } from '@react-navigation/native';
+import { KeyboardAvoidingView, KeyboardProvider } from 'react-native-keyboard-controller';
 import { THEME_LIST } from '../../theme/themes';
 import { useTheme } from '../../theme/useTheme';
 import { logout } from '../../redux/slices/driver/authSlice';
 import { deleteAccountRequest } from '../../api/auth.api';
 import AppTextField from '../../shared/components/AppTextField';
+import KeyboardScreen from '../../shared/components/KeyboardScreen';
 
 // Mirrors src/client/components/Setting.jsx (same drawer/animation/confirmation pattern),
 // pointed at driver's own logout action and driver-specific screens instead of the
@@ -19,9 +21,12 @@ const ConfirmationModal = ({ visible, title, description, confirmLabel, danger =
   const [password, setPassword] = useState('');
 
   return (
-    <Modal visible={visible} transparent animationType='fade' onRequestClose={onCancel}>
+    <Modal visible={visible} transparent animationType='fade' statusBarTranslucent navigationBarTranslucent onRequestClose={onCancel}>
+      <KeyboardProvider>
+        <KeyboardAvoidingView behavior='padding' style={{ flex: 1 }}>
       <View style={{ flex: 1, justifyContent: 'center', padding: 24, backgroundColor: theme.colors.backdrop }}>
-        <View style={{ ...theme.components.modal, padding: 20, gap: 14 }}>
+        <View style={{ ...theme.components.modal, padding: 20 }}>
+          <KeyboardScreen style={{ flex: 0, maxHeight: '90%' }} contentContainerStyle={{ gap: 14 }}>
           <Text style={{ color: theme.colors.textPrimary, fontSize: 21, fontWeight: '800', textAlign: 'center' }}>{title}</Text>
           <Text style={{ color: theme.colors.textSecondary, textAlign: 'center', lineHeight: 21 }}>{description}</Text>
           {passwordRequired ? (
@@ -38,11 +43,14 @@ const ConfirmationModal = ({ visible, title, description, confirmLabel, danger =
               <Text style={{ ...theme.components.secondaryButtonText, textAlign: 'center' }}>إلغاء</Text>
             </Pressable>
             <Pressable disabled={loading || (passwordRequired && !password)} onPress={() => onConfirm(password)} style={{ padding: 14, flex: 1, borderRadius: theme.radius.lg, backgroundColor: danger ? theme.colors.error : theme.colors.primary, opacity: loading ? 0.65 : 1 }}>
-              {loading ? <ActivityIndicator color='#fff' /> : <Text style={{ color: danger ? '#fff' : theme.colors.onPrimary, textAlign: 'center', fontWeight: '800' }}>{confirmLabel}</Text>}
+              {loading ? <ActivityIndicator color={theme.colors.onPrimary} /> : <Text style={{ color: theme.colors.onPrimary, textAlign: 'center', fontWeight: '800' }}>{confirmLabel}</Text>}
             </Pressable>
           </View>
+          </KeyboardScreen>
         </View>
       </View>
+        </KeyboardAvoidingView>
+      </KeyboardProvider>
     </Modal>
   );
 };
@@ -144,7 +152,10 @@ const DriverSetting = ({ isOpen, onClose }) => {
   }, [toast]);
 
   const openScreen = screen => {
-    runCloseAnimation(() => navigation.navigate(screen));
+    runCloseAnimation(() => {
+      Keyboard.dismiss();
+      navigation.navigate(screen);
+    });
   };
 
   const confirmLogout = async () => {
@@ -160,6 +171,7 @@ const DriverSetting = ({ isOpen, onClose }) => {
     setError('');
     try {
       await deleteAccountRequest(password);
+      Keyboard.dismiss();
       await dispatch(logout());
       setConfirmation(null);
       onClose();

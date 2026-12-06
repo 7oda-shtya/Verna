@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, InteractionManager, KeyboardAvoidingView, Platform, Pressable, SafeAreaView, ScrollView, Text, View } from 'react-native';
+import { ActivityIndicator, InteractionManager, Keyboard, Pressable, SafeAreaView, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { requestOtpRequest, verifyOtpRequest } from '../../api/auth.api';
 import { getApiError } from '../../utils/apiError';
@@ -8,6 +8,7 @@ import useCountdown from '../../hooks/useCountdown';
 import AppTextField from '../components/AppTextField';
 import { useTheme } from '../../theme/useTheme';
 import AuthBackdrop from '../components/AuthBackdrop';
+import KeyboardScreen from '../components/KeyboardScreen';
 
 const CODE_LENGTH = 6;
 const PHONE_VERIFICATION = 'PHONE_VERIFICATION';
@@ -80,6 +81,7 @@ export default function OtpVerificationScreen({ navigation, route, phone: phoneP
 		setAttemptsLeft(null);
 		try {
 			await verifyOtpRequest(phone, value, purpose);
+			Keyboard.dismiss();
 			if (onVerified) {
 				onVerified(value);
 				return;
@@ -152,14 +154,13 @@ export default function OtpVerificationScreen({ navigation, route, phone: phoneP
 	return (
 		<SafeAreaView style={{ flex: 1, backgroundColor: colors.background }}>
 			<AuthBackdrop>
-				<KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
-					<ScrollView contentContainerStyle={{ flexGrow: 1, justifyContent: 'center', paddingHorizontal: 24, paddingVertical: 28 }} keyboardShouldPersistTaps='handled' keyboardDismissMode='on-drag'>
+				<KeyboardScreen contentContainerStyle={{ justifyContent: 'center', paddingHorizontal: 24, paddingVertical: 28 }}>
 						<View style={{ alignItems: 'center', marginBottom: 24 }}>
 							<Text style={{ color: colors.textPrimary, fontSize: 28, fontWeight: '800' }}>التحقق من الرمز</Text>
 						</View>
 						<View style={{ width: '100%', maxWidth: 460, alignSelf: 'center', borderRadius: 22, borderWidth: 1, paddingHorizontal: 20, paddingVertical: 26, gap: 18, borderColor: colors.border, backgroundColor: colors.surface, ...theme.shadows.card }}>
 							{navigation?.canGoBack?.() && !isPhoneVerification ? (
-								<Pressable onPress={() => navigation.goBack()} hitSlop={12} style={{ minHeight: 44, alignSelf: 'flex-start', justifyContent: 'center' }}>
+								<Pressable onPress={() => { Keyboard.dismiss(); navigation.goBack(); }} hitSlop={12} style={{ minHeight: 44, alignSelf: 'flex-start', justifyContent: 'center' }}>
 									<Ionicons name='arrow-back' size={24} color={colors.textPrimary} />
 								</Pressable>
 							) : null}
@@ -190,7 +191,7 @@ export default function OtpVerificationScreen({ navigation, route, phone: phoneP
 												minHeight: 54,
 												borderWidth: 1.5,
 												borderRadius: 13,
-												borderColor: errorCode === 'OTP_INVALID' ? colors.error : active ? colors.primary : colors.border,
+												borderColor: errorCode === 'OTP_INVALID' ? colors.error : active ? colors.primary : colors.inputBorder,
 												backgroundColor: digit ? colors.surfaceElevated : colors.inputBackground,
 												paddingHorizontal: 0,
 											}}
@@ -223,8 +224,7 @@ export default function OtpVerificationScreen({ navigation, route, phone: phoneP
 								</Text>
 							</Pressable>
 						</View>
-					</ScrollView>
-				</KeyboardAvoidingView>
+				</KeyboardScreen>
 			</AuthBackdrop>
 		</SafeAreaView>
 	);

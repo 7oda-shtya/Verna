@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, Image, Modal, Pressable, ScrollView, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, Image, Keyboard, Modal, Pressable, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useDispatch, useSelector } from 'react-redux';
 import * as ImagePicker from 'expo-image-picker';
@@ -8,6 +8,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { updateProfile } from '../../redux/slices/driver/authSlice';
 import { useTheme } from '../../theme/useTheme';
 import AppTextField from '../../shared/components/AppTextField';
+import KeyboardScreen from '../../shared/components/KeyboardScreen';
 
 // Mirrors src/client/screens/EditProfile.jsx, scoped down to what the driver's profile
 // endpoint accepts (name, email, avatar) — no username/phone/address fields, since drivers
@@ -129,6 +130,7 @@ export default function DriverEditProfile({ navigation }: any) {
   };
 
   const leave = () => {
+    Keyboard.dismiss();
     if (pendingAction.current) {
       navigation.dispatch(pendingAction.current);
     } else {
@@ -145,7 +147,7 @@ export default function DriverEditProfile({ navigation }: any) {
     if (hasChanges) {
       setExitModalVisible(true);
     } else {
-      navigation.goBack();
+      leave();
     }
   };
 
@@ -162,7 +164,7 @@ export default function DriverEditProfile({ navigation }: any) {
 
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: colors.background }}>
-      <ScrollView contentContainerStyle={{ padding: 20, paddingTop: 12, paddingBottom: 40 }} keyboardShouldPersistTaps='handled'>
+      <KeyboardScreen contentContainerStyle={{ padding: 20, paddingTop: 12, paddingBottom: 40 }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 24 }}>
           <Pressable onPress={handleBackPress}><Ionicons name='arrow-back' size={25} color={colors.textPrimary} /></Pressable>
           <Text style={{ color: colors.textPrimary, fontSize: 23, fontWeight: '800' }}>تعديل البيانات الشخصية</Text>
@@ -218,7 +220,7 @@ export default function DriverEditProfile({ navigation }: any) {
         <Pressable disabled={loading} onPress={handleSave} style={{ ...theme.components.primaryButton, padding: 15, marginTop: 24, opacity: loading ? 0.65 : 1 }}>
           {loading ? <ActivityIndicator color={colors.onPrimary} /> : <Text style={{ ...theme.components.primaryButtonText, textAlign: 'center' }}>حفظ التعديلات</Text>}
         </Pressable>
-      </ScrollView>
+      </KeyboardScreen>
 
       <Modal visible={exitModalVisible} transparent animationType='fade' onRequestClose={() => setExitModalVisible(false)}>
         <View style={{ flex: 1, justifyContent: 'center', padding: 24, backgroundColor: colors.backdrop }}>

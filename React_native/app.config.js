@@ -27,7 +27,7 @@ module.exports = {
     adaptiveIcon: { backgroundColor: '#E6F4FE' },
     predictiveBackGestureEnabled: false,
     package: appIdentifier,
-    softwareKeyboardLayoutMode: 'pan',
+    softwareKeyboardLayoutMode: 'resize',
     googleServicesFile,
   },
   ios: { bundleIdentifier: appIdentifier },

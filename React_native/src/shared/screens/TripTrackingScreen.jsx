@@ -8,11 +8,10 @@ import useTrackParty from '../../client/hooks/useTrackParty';
 import useLiveLocation from '../../client/hooks/useLiveLocation';
 import { useTheme } from '../../theme/useTheme';
 import client from '../../api/client';
-import { cancelTrip, clearCurrentTrip } from '../../redux/slices/client/tripSlice';
+import { cancelTrip } from '../../redux/slices/client/tripSlice';
 import { updateClientInfo } from '../../redux/slices/client/authSlice';
 import { cancelBookedTripRequest, endTripRequest, startTripRequest } from '../../api/driver.api';
 import { clearActiveTrip, setActiveTrip } from '../../redux/slices/driver/tripSlice';
-import AppTextField from '../components/AppTextField';
 
 const STATUS_LABELS = {
   PENDING: 'جاري البحث عن سائق',
@@ -28,12 +27,11 @@ const DRIVER_STATUS_LABELS = {
   STARTED: 'الرحلة جارية',
 };
 
-const REPORT_REASONS = ['سلوك غير لائق', 'مشكلة في القيادة', 'مشكلة في السيارة', 'مشكلة أخرى'];
-
 export default function TripTrackingScreen({ route, navigation }) {
   const routeTrip = route.params?.trip;
   const dispatch = useDispatch();
   const isDriver = useSelector(state => state.auth.role) === 'DRIVER';
+  const currentUserId = useSelector(state => state.auth?.id);
   const currentClientTrip = useSelector(state => state.trip?.currentTrip);
   const trip = !isDriver && currentClientTrip?.id === routeTrip?.id ? currentClientTrip : routeTrip;
   const tripId = trip?.id;
@@ -42,10 +40,14 @@ export default function TripTrackingScreen({ route, navigation }) {
   const { colors, shadows: elevation } = theme;
   const [localStatus, setLocalStatus] = useState(null);
   const status = String(localStatus || trip.status || '').toUpperCase();
-  const { partyLocation, error: trackingError } = useTrackParty(tripId);
+  const trackingEnabled = ['BOOKED', 'STARTED'].includes(status);
+  const { partyLocation: trackedPartyLocation, error: trackingError } = useTrackParty(tripId, trackingEnabled, currentUserId);
+  const partyLocation = trackedPartyLocation?.userId && trackedPartyLocation.userId === currentUserId
+    ? null
+    : trackedPartyLocation;
   const { location, error: locationError } = useLiveLocation(
     tripId,
-    ['BOOKED', 'STARTED'].includes(status),
+    trackingEnabled,
     isDriver,
   );
   const [cancelModalVisible, setCancelModalVisible] = useState(false);
@@ -54,15 +56,8 @@ export default function TripTrackingScreen({ route, navigation }) {
   const [endingTrip, setEndingTrip] = useState(false);
   const [cashOverride, setCashOverride] = useState(null);
   const [actionError, setActionError] = useState('');
-  const [ratingModalVisible, setRatingModalVisible] = useState(String(trip.status).toUpperCase() === 'COMPLETED');
-  const [reportModalVisible, setReportModalVisible] = useState(false);
-  const [rating, setRating] = useState(0);
-  const [ratingComment, setRatingComment] = useState('');
-  const [reportReason, setReportReason] = useState(REPORT_REASONS[0]);
-  const [reportDescription, setReportDescription] = useState('');
-  const [submittingFeedback, setSubmittingFeedback] = useState(false);
-  const [ratedTripId, setRatedTripId] = useState(null);
-  const ratingNavigationAllowed = useRef(false);
+  const [lifecycleAction, setLifecycleAction] = useState(null);
+  const routedRatingTripRef = useRef(null);
 
   useEffect(() => {
     if (isDriver || !routeTrip?.id || currentClientTrip?.id !== routeTrip.id) return;
@@ -74,6 +69,7 @@ export default function TripTrackingScreen({ route, navigation }) {
     const car = isDriver ? {} : (driver.car || trip.car || {});
     return {
       name: driver.name || (isDriver ? 'بيانات العميل غير متاحة' : trip.driverName || 'بيانات السائق غير متاحة'),
+      avatar: driver.avatar || trip.driverAvatar || trip.clientAvatar,
       rating: driver.avgRating ?? (isDriver ? trip.clientRating : trip.driverRating) ?? trip.rate,
       carModel: typeof car === 'string' ? car : car.model,
       plateNumber: typeof car === 'string' ? trip.plateNumber : car.plateNumber,
@@ -84,16 +80,12 @@ export default function TripTrackingScreen({ route, navigation }) {
 
   const statusLabel = (isDriver ? DRIVER_STATUS_LABELS : STATUS_LABELS)[status] || 'جاري تحديث حالة الرحلة';
   const visibleError = actionError || trackingError || locationError;
-  // The client must rate before leaving a completed trip; the driver's own rating stays optional.
-  const ratingMandatory = !isDriver && status === 'COMPLETED' && ratedTripId !== trip.id;
-  const showRatingModal = ratingModalVisible || ratingMandatory;
 
   useEffect(() => {
-    if (!ratingMandatory) return undefined;
-    return navigation.addListener('beforeRemove', event => {
-      if (!ratingNavigationAllowed.current) event.preventDefault();
-    });
-  }, [navigation, ratingMandatory]);
+    if (status !== 'COMPLETED' || !trip?.id || routedRatingTripRef.current === trip.id) return;
+    routedRatingTripRef.current = trip.id;
+    navigation.navigate('TripRating', { trip, mode: 'rating' });
+  }, [navigation, status, trip]);
 
   const callDriver = async () => {
     if (!details.phone) {
@@ -121,45 +113,6 @@ export default function TripTrackingScreen({ route, navigation }) {
     }
   };
 
-  const submitRating = async () => {
-    if (!rating) return setActionError('اختار تقييم من نجمة إلى 5 نجوم');
-    const ratedId = isDriver ? (trip.clientId || trip.client?.id) : (trip.driverId || trip.driver?.id);
-    if (!ratedId) return setActionError(isDriver ? 'بيانات العميل غير متاحة للتقييم' : 'بيانات السائق غير متاحة للتقييم');
-    try {
-      setSubmittingFeedback(true);
-      setActionError('');
-      await client.post(`/shared/trips/${trip.id}/rate`, { ratedId, rateStars: rating, comment: ratingComment.trim() || null });
-      if (!isDriver) {
-        ratingNavigationAllowed.current = true;
-        dispatch(clearCurrentTrip());
-        navigation.navigate('ClientTabs', { screen: 'Home' });
-        return;
-      }
-      setRatedTripId(trip.id);
-      setRatingModalVisible(false);
-    } catch (error) {
-      setActionError(error.response?.data?.message || 'تعذر إرسال التقييم حاليًا');
-    } finally {
-      setSubmittingFeedback(false);
-    }
-  };
-
-  const submitReport = async () => {
-    const reportedId = isDriver ? (trip.clientId || trip.client?.id) : (trip.driverId || trip.driver?.id);
-    if (!reportedId) return setActionError(isDriver ? 'بيانات العميل غير متاحة للإبلاغ' : 'بيانات السائق غير متاحة للإبلاغ');
-    try {
-      setSubmittingFeedback(true);
-      setActionError('');
-      const reason = reportDescription.trim() ? `${reportReason}: ${reportDescription.trim()}` : reportReason;
-      await client.post(`/shared/trips/${trip.id}/report`, { reportedId, reason });
-      setReportModalVisible(false);
-    } catch (error) {
-      setActionError(error.response?.data?.message || 'تعذر إرسال البلاغ حاليًا');
-    } finally {
-      setSubmittingFeedback(false);
-    }
-  };
-
   const confirmStartTrip = async () => {
     try {
       setStartingTrip(true);
@@ -177,7 +130,13 @@ export default function TripTrackingScreen({ route, navigation }) {
     setLocalStatus('COMPLETED');
     if (isDriver) dispatch(setActiveTrip({ ...trip, status: 'COMPLETED' }));
     setCashOverride(null);
-    setRatingModalVisible(true);
+  };
+
+  const confirmLifecycleAction = () => {
+    const action = lifecycleAction;
+    setLifecycleAction(null);
+    if (action === 'start') confirmStartTrip();
+    if (action === 'end') confirmEndTrip();
   };
 
   const confirmEndTrip = async () => {
@@ -217,6 +176,7 @@ export default function TripTrackingScreen({ route, navigation }) {
       setActionError('');
       if (isDriver) {
         await cancelBookedTripRequest(trip.id);
+        setLocalStatus('CANCELLED');
         setCancelModalVisible(false);
         navigation.navigate('DriverTabs');
         dispatch(clearActiveTrip());
@@ -224,6 +184,7 @@ export default function TripTrackingScreen({ route, navigation }) {
       }
       const response = await client.patch(`/client/trips/${trip.id}/cancel`);
       if (response.data?.data?.ban) dispatch(updateClientInfo(response.data.data.ban));
+      setLocalStatus('CANCELLED');
       dispatch(cancelTrip());
       setCancelModalVisible(false);
       navigation.navigate('ClientTabs');
@@ -241,28 +202,38 @@ export default function TripTrackingScreen({ route, navigation }) {
         startPin={{ lat: trip.startLat, lng: trip.startLng }}
         endPin={{ lat: trip.endLat, lng: trip.endLng }}
         routeCoordinates={trip.route?.coordinates || []}
+        controlsTop={insets.top + 12}
         userLocation={location?.coords && {
           lat: location.coords.latitude,
           lng: location.coords.longitude,
+          timestamp: location.timestamp,
+          label: 'أنا',
         }}
-        partyLocation={partyLocation}
+        partyLocation={trackingEnabled ? partyLocation : null}
+        partyLabel={`${isDriver ? 'العميل' : 'السائق'}: ${details.name}`}
+        partyAvatar={details.avatar}
         driverLocation={isDriver
           ? (location?.coords && { lat: location.coords.latitude, lng: location.coords.longitude })
           : partyLocation}
-        showRouteDeviation={['BOOKED', 'STARTED'].includes(status)}
+        showRouteDeviation={trackingEnabled}
       />
 
       <View
         style={{
           position: 'absolute',
           top: insets.top + 12,
-          left: 16,
-          right: 16,
-          alignItems: 'center',
+          left: 12,
+          right: 12,
           gap: 8,
         }}>
-        <View style={{ backgroundColor: colors.overlay, borderRadius: 18, paddingHorizontal: 18, paddingVertical: 11, ...elevation.floating }}>
-          <Text style={{ color: colors.textPrimary, fontWeight: '800', textAlign: 'center' }}>{statusLabel}</Text>
+        <View style={{ height: 44, flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+          <View pointerEvents='none' style={{ width: 44, height: 44 }} />
+          <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.overlay, borderRadius: 18, height: 44, paddingHorizontal: 12, ...elevation.floating }}>
+            <Text numberOfLines={1} style={{ color: colors.textPrimary, fontWeight: '800', textAlign: 'center' }}>{statusLabel}</Text>
+          </View>
+          <Pressable onPress={() => navigation.goBack()} accessibilityRole='button' accessibilityLabel='رجوع' style={{ width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.overlay, ...elevation.floating }}>
+            <Ionicons name='arrow-forward' size={20} color={colors.textPrimary} />
+          </Pressable>
         </View>
         {visibleError ? (
           <Pressable
@@ -291,6 +262,7 @@ export default function TripTrackingScreen({ route, navigation }) {
         }}>
         <View style={{ flexDirection: 'row-reverse', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
           <View style={{ flex: 1, alignItems: 'flex-end' }}>
+            <Text style={{ color: colors.textSecondary, fontSize: 11, fontWeight: '700' }}>{isDriver ? 'العميل' : 'السائق'}</Text>
             <Text style={{ color: colors.textPrimary, fontSize: 18, fontWeight: '800' }}>{details.name}</Text>
             <Text style={{ color: colors.textSecondary, marginTop: 3 }}>
               {details.rating != null ? `★ ${Number(details.rating).toFixed(1)}` : 'التقييم غير متاح'}
@@ -325,10 +297,13 @@ export default function TripTrackingScreen({ route, navigation }) {
           )}
         </View>
 
-        {trip.ridersCount > 1 ? (
+        {Number(trip.ridersCount ?? trip.passengerCount ?? 1) > 0 ? (
           <View style={{ backgroundColor: colors.warningMuted, borderRadius: 14, padding: 11, flexDirection: 'row-reverse', alignItems: 'center', gap: 8 }}>
             <Ionicons name='people-outline' size={16} color={colors.warning} />
-            <Text style={{ color: colors.warning, fontWeight: '700', textAlign: 'right', flex: 1 }}>رحلة مشتركة: {trip.ridersCount} ركاب</Text>
+            <Text style={{ color: colors.warning, fontWeight: '700', textAlign: 'right', flex: 1 }}>
+              {Number(trip.ridersCount ?? trip.passengerCount ?? 1) > 1 ? 'رحلة مشتركة — ' : 'عدد الركاب: '}
+              {trip.ridersCount ?? trip.passengerCount ?? 1} {Number(trip.ridersCount ?? trip.passengerCount ?? 1) === 1 ? 'راكب' : 'ركاب'}
+            </Text>
           </View>
         ) : null}
 
@@ -380,13 +355,13 @@ export default function TripTrackingScreen({ route, navigation }) {
           </Pressable>
         ) : null}
         {isDriver && status === 'BOOKED' ? (
-          <Pressable disabled={startingTrip} onPress={confirmStartTrip} style={{ minHeight: 48, alignItems: 'center', justifyContent: 'center', borderRadius: 15, backgroundColor: colors.primary, opacity: startingTrip ? 0.65 : 1 }}>
+          <Pressable disabled={startingTrip} onPress={() => setLifecycleAction('start')} style={{ minHeight: 48, alignItems: 'center', justifyContent: 'center', borderRadius: 15, backgroundColor: colors.primary, opacity: startingTrip ? 0.65 : 1 }}>
             {startingTrip ? <ActivityIndicator color={colors.onPrimary} /> : <Text style={{ color: colors.onPrimary, fontWeight: '800' }}>بدء الرحلة</Text>}
           </Pressable>
         ) : null}
-        {isDriver && ['BOOKED', 'STARTED'].includes(status) ? (
-          <Pressable disabled={endingTrip} onPress={confirmEndTrip} style={{ minHeight: 48, alignItems: 'center', justifyContent: 'center', borderRadius: 15, backgroundColor: colors.success, opacity: endingTrip ? 0.65 : 1 }}>
-            {endingTrip ? <ActivityIndicator color='#FFFFFF' /> : <Text style={{ color: '#FFFFFF', fontWeight: '800' }}>إنهاء الرحلة</Text>}
+        {isDriver && status === 'STARTED' ? (
+          <Pressable disabled={endingTrip} onPress={() => setLifecycleAction('end')} style={{ minHeight: 48, alignItems: 'center', justifyContent: 'center', borderRadius: 15, backgroundColor: colors.success, opacity: endingTrip ? 0.65 : 1 }}>
+            {endingTrip ? <ActivityIndicator color={colors.onPrimary} /> : <Text style={{ color: colors.onPrimary, fontWeight: '800' }}>إنهاء الرحلة</Text>}
           </Pressable>
         ) : null}
         {isDriver && status === 'BOOKED' ? (
@@ -400,23 +375,10 @@ export default function TripTrackingScreen({ route, navigation }) {
               رصيد العميل في المحفظة غير كافٍ ({cashOverride.walletBalance ?? 0} من {cashOverride.price ?? trip.price}). يمكنك تحصيل المبلغ نقدًا بدلاً من ذلك.
             </Text>
             <Pressable disabled={endingTrip} onPress={confirmCashOverride} style={{ minHeight: 44, alignItems: 'center', justifyContent: 'center', borderRadius: 12, backgroundColor: colors.error, opacity: endingTrip ? 0.65 : 1 }}>
-              {endingTrip ? <ActivityIndicator color='#FFFFFF' /> : <Text style={{ color: '#FFFFFF', fontWeight: '800' }}>تحصيل نقدي وإنهاء الرحلة</Text>}
+              {endingTrip ? <ActivityIndicator color={colors.onPrimary} /> : <Text style={{ color: colors.onPrimary, fontWeight: '800' }}>تحصيل نقدي وإنهاء الرحلة</Text>}
             </Pressable>
             <Pressable disabled={endingTrip} onPress={() => setCashOverride(null)}><Text style={{ color: colors.textMuted, textAlign: 'center' }}>رجوع</Text></Pressable>
           </View>
-        ) : null}
-        {status === 'COMPLETED' ? (
-          <>
-            <Pressable onPress={() => setReportModalVisible(true)} style={{ minHeight: 40, flexDirection: 'row-reverse', alignItems: 'center', justifyContent: 'center', gap: 6 }}>
-              <Ionicons name='flag-outline' size={16} color={colors.error} />
-              <Text style={{ color: colors.error, fontWeight: '700' }}>الإبلاغ عن مشكلة</Text>
-            </Pressable>
-            {isDriver ? (
-              <Pressable onPress={() => navigation.navigate('DriverTabs')} style={{ minHeight: 46, alignItems: 'center', justifyContent: 'center', borderRadius: 14, backgroundColor: colors.primary }}>
-                <Text style={{ color: colors.onPrimary, fontWeight: '800' }}>رجوع للرئيسية</Text>
-              </Pressable>
-            ) : null}
-          </>
         ) : null}
       </View>
 
@@ -427,7 +389,7 @@ export default function TripTrackingScreen({ route, navigation }) {
             <Text style={{ color: colors.textSecondary, textAlign: 'center', lineHeight: 21 }}>هل أنت متأكد إنك عايز تلغي الرحلة الحالية؟</Text>
             <View style={{ flexDirection: 'row-reverse', gap: 10 }}>
               <Pressable disabled={cancelling} onPress={confirmCancellation} style={{ flex: 1, minHeight: 48, alignItems: 'center', justifyContent: 'center', borderRadius: 14, backgroundColor: colors.error, opacity: cancelling ? 0.65 : 1 }}>
-                {cancelling ? <ActivityIndicator color='#FFFFFF' /> : <Text style={{ color: '#FFFFFF', fontWeight: '800' }}>تأكيد الإلغاء</Text>}
+                {cancelling ? <ActivityIndicator color={colors.onPrimary} /> : <Text style={{ color: colors.onPrimary, fontWeight: '800' }}>تأكيد الإلغاء</Text>}
               </Pressable>
               <Pressable disabled={cancelling} onPress={() => setCancelModalVisible(false)} style={{ flex: 1, minHeight: 48, alignItems: 'center', justifyContent: 'center', borderRadius: 14, backgroundColor: colors.surfaceElevated }}>
                 <Text style={{ color: colors.textPrimary, fontWeight: '700' }}>رجوع</Text>
@@ -437,36 +399,22 @@ export default function TripTrackingScreen({ route, navigation }) {
         </View>
       </Modal>
 
-      <Modal transparent visible={showRatingModal} animationType='fade' onRequestClose={() => { if (!ratingMandatory) setRatingModalVisible(false); }}>
+      <Modal transparent visible={Boolean(lifecycleAction)} animationType='fade' onRequestClose={() => setLifecycleAction(null)}>
         <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24, backgroundColor: colors.backdrop }}>
           <View style={{ width: '100%', maxWidth: 420, padding: 20, gap: 16, ...theme.components.modal }}>
-            <Text style={{ color: colors.textPrimary, textAlign: 'center', fontSize: 20, fontWeight: '800' }}>قيّم رحلتك</Text>
-            {ratingMandatory ? <Text style={{ color: colors.textSecondary, textAlign: 'center', fontSize: 12 }}>لازم تقيّم الرحلة قبل ما تكمل</Text> : null}
-            <View style={{ flexDirection: 'row', justifyContent: 'center', gap: 9 }}>
-              {[1, 2, 3, 4, 5].map(star => <Pressable key={star} onPress={() => setRating(star)} hitSlop={5}><Ionicons name={star <= rating ? 'star' : 'star-outline'} size={35} color={colors.rating} /></Pressable>)}
-            </View>
-            <AppTextField kind='multiline' value={ratingComment} onChangeText={setRatingComment} placeholder='تعليق اختياري' maxLength={300} style={{ minHeight: 90 }} />
-            <Pressable disabled={submittingFeedback || !rating} onPress={submitRating} style={{ minHeight: 48, alignItems: 'center', justifyContent: 'center', borderRadius: 14, backgroundColor: colors.primary, opacity: submittingFeedback || !rating ? 0.55 : 1 }}>
-              {submittingFeedback ? <ActivityIndicator color={colors.onPrimary} /> : <Text style={{ color: colors.onPrimary, fontWeight: '800' }}>إرسال التقييم</Text>}
-            </Pressable>
-            {!ratingMandatory ? (
-              <Pressable disabled={submittingFeedback} onPress={() => setRatingModalVisible(false)}><Text style={{ color: colors.textMuted, textAlign: 'center' }}>لاحقًا</Text></Pressable>
-            ) : null}
-          </View>
-        </View>
-      </Modal>
-
-      <Modal transparent visible={reportModalVisible} animationType='slide' onRequestClose={() => setReportModalVisible(false)}>
-        <View style={{ flex: 1, justifyContent: 'flex-end', backgroundColor: colors.backdrop }}>
-          <View style={{ padding: 20, paddingBottom: Math.max(insets.bottom, 20), gap: 14, borderTopLeftRadius: 24, borderTopRightRadius: 24, backgroundColor: colors.surface }}>
-            <Text style={{ color: colors.textPrimary, textAlign: 'right', fontSize: 19, fontWeight: '800' }}>الإبلاغ عن مشكلة</Text>
-            <View style={{ flexDirection: 'row-reverse', flexWrap: 'wrap', gap: 8 }}>
-              {REPORT_REASONS.map(reason => <Pressable key={reason} onPress={() => setReportReason(reason)} style={{ paddingHorizontal: 12, paddingVertical: 9, borderRadius: 14, backgroundColor: reportReason === reason ? colors.errorMuted : colors.surfaceElevated, borderColor: reportReason === reason ? colors.error : colors.border, borderWidth: 1 }}><Text style={{ color: reportReason === reason ? colors.error : colors.textSecondary, fontWeight: '700' }}>{reason}</Text></Pressable>)}
-            </View>
-            <AppTextField kind='multiline' value={reportDescription} onChangeText={setReportDescription} placeholder='وصف اختياري للمشكلة' maxLength={500} style={{ minHeight: 100 }} />
+            <Text style={{ color: colors.textPrimary, textAlign: 'center', fontSize: 19, fontWeight: '800' }}>
+              {lifecycleAction === 'start' ? 'بدء الرحلة؟' : 'إنهاء الرحلة؟'}
+            </Text>
+            <Text style={{ color: colors.textSecondary, textAlign: 'center', lineHeight: 21 }}>
+              {lifecycleAction === 'start' ? 'هل وصلت إلى نقطة الاستلام ومستعد لبدء الرحلة؟' : 'تأكد من وصول العميل إلى وجهته قبل إنهاء الرحلة.'}
+            </Text>
             <View style={{ flexDirection: 'row-reverse', gap: 10 }}>
-              <Pressable disabled={submittingFeedback} onPress={submitReport} style={{ flex: 1, minHeight: 48, alignItems: 'center', justifyContent: 'center', borderRadius: 14, backgroundColor: colors.error, opacity: submittingFeedback ? 0.6 : 1 }}>{submittingFeedback ? <ActivityIndicator color='#FFFFFF' /> : <Text style={{ color: '#FFFFFF', fontWeight: '800' }}>إرسال البلاغ</Text>}</Pressable>
-              <Pressable disabled={submittingFeedback} onPress={() => setReportModalVisible(false)} style={{ flex: 1, minHeight: 48, alignItems: 'center', justifyContent: 'center', borderRadius: 14, backgroundColor: colors.surfaceElevated }}><Text style={{ color: colors.textPrimary, fontWeight: '700' }}>إلغاء</Text></Pressable>
+              <Pressable disabled={startingTrip || endingTrip} onPress={confirmLifecycleAction} style={{ flex: 1, minHeight: 48, alignItems: 'center', justifyContent: 'center', borderRadius: 14, backgroundColor: colors.primary }}>
+                <Text style={{ color: colors.onPrimary, fontWeight: '800' }}>تأكيد</Text>
+              </Pressable>
+              <Pressable disabled={startingTrip || endingTrip} onPress={() => setLifecycleAction(null)} style={{ flex: 1, minHeight: 48, alignItems: 'center', justifyContent: 'center', borderRadius: 14, backgroundColor: colors.surfaceElevated }}>
+                <Text style={{ color: colors.textPrimary, fontWeight: '700' }}>رجوع</Text>
+              </Pressable>
             </View>
           </View>
         </View>

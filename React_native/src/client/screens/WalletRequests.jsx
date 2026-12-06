@@ -1,12 +1,14 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, FlatList, Pressable, Text, View } from 'react-native';
+import { ActivityIndicator, Keyboard, Pressable, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import Animated from 'react-native-reanimated';
 import { Ionicons } from '@expo/vector-icons';
 import { useDispatch, useSelector } from 'react-redux';
 import { getWalletRequests, submitRechargeRequest, submitWithdrawalRequest } from '../../api/wallet.api';
 import { useTheme } from '../../theme/useTheme';
 import { addRechargeRequest, setRechargeRequests } from '../../redux/slices/client/authSlice';
 import AppTextField from '../../shared/components/AppTextField';
+import KeyboardScreen from '../../shared/components/KeyboardScreen';
 
 const statusLabels = { PENDING: 'قيد المراجعة', APPROVED: 'مقبول', REJECTED: 'مرفوض' };
 
@@ -121,10 +123,11 @@ export default function WalletRequests({ navigation }) {
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: colors.background }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', padding: 16, gap: 12 }}>
-        <Pressable onPress={() => navigation.goBack()}><Ionicons name='arrow-back' size={25} color={colors.textPrimary} /></Pressable>
+        <Pressable onPress={() => { Keyboard.dismiss(); navigation.goBack(); }}><Ionicons name='arrow-back' size={25} color={colors.textPrimary} /></Pressable>
         <Text style={{ color: colors.textPrimary, fontSize: 22, fontWeight: '800' }}>إدارة المحفظة</Text>
       </View>
-      <FlatList
+      <KeyboardScreen
+        ScrollViewComponent={Animated.FlatList}
         data={sortedRequests}
         keyExtractor={item => item.id}
         refreshing={refreshing}

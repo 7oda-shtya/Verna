@@ -12,6 +12,7 @@ import ForgotPasswordScreen from '../shared/screens/ForgotPasswordScreen'
 import WalletRequests from '../client/screens/WalletRequests'
 import TripChatScreen from '../shared/screens/TripChatScreen'
 import DriverPushNotificationListener from '../driver/components/DriverPushNotificationListener'
+import TripRatingScreen from '../shared/screens/TripRatingScreen'
 
 const Stack = createNativeStackNavigator()
 
@@ -38,6 +39,7 @@ const DriverNavigator = () => (
 			<Stack.Screen name='AccountPasswordReset' component={ForgotPasswordScreen} initialParams={{ accountMode: true }} options={{ animation: 'slide_from_right' }} />
 			<Stack.Screen name='WalletRequests' component={WalletRequests} options={{ animation: 'slide_from_right' }} />
 			<Stack.Screen name='TripChat' component={TripChatScreen} options={{ headerShown: true, title: 'محادثة الرحلة' }} />
+			<Stack.Screen name='TripRating' component={TripRatingScreen} options={{ animation: 'slide_from_right' }} />
 		</Stack.Navigator>
 	</>
 )

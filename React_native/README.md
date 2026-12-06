@@ -71,3 +71,14 @@ Join our community of developers creating universal apps.
 4. Enter an OTP using both Arabic-Indic and Latin digits. Confirm digits are normalized, wrong codes show attempts remaining, and a valid code opens the password-reset screen.
 5. Try five incorrect codes and verify the code locks and cannot be reused. Request a fresh code and confirm a successful password reset returns to login.
 6. Sign in with the new password, then repeat the reset flow from the authenticated account screen. Verify errors remain visible, the keyboard does not obscure the submit action, and every numeric field accepts Arabic-Indic digits.
+
+## Manual theme, keyboard, trip, chat, and leaderboard regression check
+
+1. Switch through VernaDark, NightRide, DesertMocha, and VernaLight. Check that field backgrounds contrast with their cards and placeholder text is readable.
+2. Open each client and driver form and focus fields near the bottom of the screen. Confirm the focused field and primary action stay above the keyboard, including the floating offer card in TripDetails.
+3. Send a driver offer. Confirm the driver returns to Home with **تم إرسال عرضك**, and that the destination screen fills the display without a half-black background.
+4. Accept an offer as the client. Confirm the driver sees the full trip map and both parties' markers instead of a blank gray screen.
+5. Try to end a booked trip as the driver and confirm it is rejected. Start and then end it; confirm both parties reach TripRating from the app and from a tapped completion notification.
+6. Keep both phones stationary during an active trip. Confirm each party sees the other party's labeled marker; check the back and map-layer controls do not overlap the status bar.
+7. Send and receive chat messages. Confirm the Chats tab shows the conversation and unread badge, and that tapping a chat notification or a Notifications-list item opens the matching trip chat.
+8. Check the client and driver leaderboards. Confirm names, @usernames, trip counts, and the current user's rank display correctly.

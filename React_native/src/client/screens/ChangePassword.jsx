@@ -1,10 +1,11 @@
 import React, { useState } from 'react';
-import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, Text, View } from 'react-native';
+import { ActivityIndicator, Keyboard, Pressable, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { changePasswordRequest } from '../../api/auth.api';
 import { useTheme } from '../../theme/useTheme';
 import AppTextField from '../../shared/components/AppTextField';
+import KeyboardScreen from '../../shared/components/KeyboardScreen';
 
 const PasswordField = ({ value, onChangeText, placeholder, kind }) => (
 	<AppTextField kind={kind} value={value} onChangeText={onChangeText} placeholder={placeholder} />
@@ -33,6 +34,7 @@ export default function ChangePassword({ navigation }) {
 			setNewPassword('');
       setConfirmPassword('');
       setMessage('تم تغيير كلمة السر بنجاح');
+      Keyboard.dismiss();
       navigation.navigate('ClientTabs', { screen: 'Home' });
 		} catch (requestError) {
 			setError(requestError.response?.data?.message || 'تعذر تغيير كلمة السر');
@@ -43,9 +45,9 @@ export default function ChangePassword({ navigation }) {
 
 	return (
 		<SafeAreaView style={{ flex: 1, backgroundColor: colors.background }}>
-			<KeyboardAvoidingView style={{ flex: 1, padding: 20 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+			<KeyboardScreen contentContainerStyle={{ padding: 20 }}>
 				<View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 28 }}>
-					<Pressable onPress={() => navigation.goBack()}><Ionicons name='arrow-back' size={25} color={colors.textPrimary} /></Pressable>
+					<Pressable onPress={() => { Keyboard.dismiss(); navigation.goBack(); }}><Ionicons name='arrow-back' size={25} color={colors.textPrimary} /></Pressable>
 					<Text style={{ color: colors.textPrimary, fontSize: 23, fontWeight: '800' }}>تغيير كلمة السر</Text>
 				</View>
 				<View style={{ ...theme.components.card, padding: 20, gap: 14 }}>
@@ -58,11 +60,11 @@ export default function ChangePassword({ navigation }) {
 					<Pressable disabled={loading} onPress={submit} style={{ ...theme.components.primaryButton, padding: 15, opacity: loading ? 0.65 : 1 }}>
 						{loading ? <ActivityIndicator color={colors.onPrimary} /> : <Text style={{ ...theme.components.primaryButtonText, textAlign: 'center' }}>حفظ كلمة السر الجديدة</Text>}
 					</Pressable>
-					<Pressable onPress={() => navigation.navigate('AccountPasswordReset')}>
+					<Pressable onPress={() => { Keyboard.dismiss(); navigation.navigate('AccountPasswordReset'); }}>
 						<Text style={{ color: colors.primary, textAlign: 'center', fontWeight: '700' }}>نسيت كلمة السر الحالية؟</Text>
 					</Pressable>
 				</View>
-			</KeyboardAvoidingView>
+			</KeyboardScreen>
 		</SafeAreaView>
 	);
 }

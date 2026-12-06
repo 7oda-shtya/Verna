@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react'
-import { ActivityIndicator, Pressable, SafeAreaView, Text, View } from 'react-native'
+import { ActivityIndicator, Keyboard, Pressable, SafeAreaView, Text, View } from 'react-native'
 import * as Location from 'expo-location'
 import { Camera, Map as MapLibreMap, ViewAnnotation } from '@maplibre/maplibre-react-native'
 import { Ionicons } from '@expo/vector-icons'
@@ -7,6 +7,7 @@ import { useNavigation } from '@react-navigation/native'
 import { useTheme } from '../../theme/useTheme'
 import { suggestLocationRequest } from '../../api/places.api'
 import AppTextField from '../../shared/components/AppTextField'
+import KeyboardStickyCard from '../../shared/components/KeyboardStickyCard'
 
 const DEFAULT_LOCATION = { lat: 30.0444, lng: 31.2357 }
 
@@ -53,7 +54,7 @@ const SuggestPlaceScreen = () => {
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: colors.background }}>
       <View style={{ flexDirection: 'row-reverse', alignItems: 'center', gap: 10, paddingHorizontal: 16, paddingVertical: 12 }}>
-        <Pressable onPress={() => navigation.goBack()} style={{ width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surfaceElevated }}>
+        <Pressable onPress={() => { Keyboard.dismiss(); navigation.goBack(); }} style={{ width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surfaceElevated }}>
           <Ionicons name='chevron-forward' size={20} color={colors.textPrimary} />
         </Pressable>
         <Text style={{ ...theme.typography.title, color: colors.textPrimary }}>اقترح مكانًا جديدًا</Text>
@@ -78,7 +79,7 @@ const SuggestPlaceScreen = () => {
         </View>
       </View>
 
-      <View style={{ padding: 16, gap: 10 }}>
+      <KeyboardStickyCard style={{ paddingHorizontal: 16, paddingBottom: 12 }} cardStyle={{ padding: 12, gap: 10 }}>
         <AppTextField
           kind='name'
           value={name}
@@ -91,7 +92,7 @@ const SuggestPlaceScreen = () => {
         <Pressable disabled={submitting} onPress={submit} style={{ minHeight: 50, alignItems: 'center', justifyContent: 'center', borderRadius: 16, backgroundColor: colors.primary, opacity: submitting ? 0.6 : 1 }}>
           {submitting ? <ActivityIndicator color={colors.onPrimary} /> : <Text style={{ color: colors.onPrimary, fontWeight: '800' }}>إرسال الاقتراح</Text>}
         </Pressable>
-      </View>
+      </KeyboardStickyCard>
     </SafeAreaView>
   )
 }

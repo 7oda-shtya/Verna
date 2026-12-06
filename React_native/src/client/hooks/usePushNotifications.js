@@ -32,6 +32,7 @@ export default function usePushNotifications(enabled, onNotification) {
     let cancelled = false;
     const notify = (notification, fromTap = false) => onNotification?.(notification?.request?.content?.data || {}, fromTap);
     const notifyResponse = response => {
+      if (!onNotification) return;
       const identifier = response?.notification?.request?.identifier;
       if (identifier && identifier === handledNotificationResponseIdentifier) return;
       if (identifier) handledNotificationResponseIdentifier = identifier;

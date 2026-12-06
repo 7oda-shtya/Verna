@@ -10,6 +10,7 @@ import { getDriverEarningsRequest, getDriverHistoryRequest } from '../../api/dri
 import { getStoredReputation } from '../../utils/reputation';
 import { ReputationDetailsModal, TemporaryBanBanner } from '../../client/components/ReputationStatus';
 import DriverHeader from '../components/DriverHeader';
+import { useTabBarSpace } from '../../navigation/useTabBarSpace';
 
 const HISTORY_PREVIEW_COUNT = 3;
 
@@ -22,6 +23,7 @@ const formatDate = (value: string) => {
 export default function DriverProfile({ navigation }: any) {
   const { theme } = useTheme();
   const { colors } = theme;
+  const tabBarSpace = useTabBarSpace();
   const user = useSelector((state: any) => state.auth);
   const isPendingReview = user.accountStatus === 'PENDING';
   const reputation = getStoredReputation(user);
@@ -69,7 +71,7 @@ export default function DriverProfile({ navigation }: any) {
         // Fixed: this used to be `padding: 18` with no extra bottom room, so the last card
         // (logout) sat right behind the floating tab bar and there was no way to scroll far
         // enough to see it fully. 110 clears the tab bar's height + a bit of breathing room.
-        contentContainerStyle={{ paddingHorizontal: 18, paddingBottom: 110, gap: 14 }}
+        contentContainerStyle={{ paddingHorizontal: 18, paddingBottom: Math.max(110, tabBarSpace), gap: 14 }}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={colors.primary} />}
       >
         <TemporaryBanBanner user={user} onShowDetails={() => setReputationDetailsVisible(true)} />

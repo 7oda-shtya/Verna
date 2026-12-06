@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react'
-import { ActivityIndicator, Pressable, RefreshControl, ScrollView, Text, View } from 'react-native'
+import { ActivityIndicator, Keyboard, Pressable, RefreshControl, Text, View } from 'react-native'
 import { useFocusEffect, useIsFocused, useNavigation, useRoute } from '@react-navigation/native'
 import { useDispatch, useSelector } from 'react-redux'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
@@ -13,6 +13,7 @@ import useLiveLocation from '../hooks/useLiveLocation'
 import TripRouteMap from '../components/map/TripRouteMap'
 import { getAvailableCouponsRequest } from '../../api/coupons.api'
 import AppTextField from '../../shared/components/AppTextField'
+import KeyboardScreen from '../../shared/components/KeyboardScreen'
 
 const Offers = () => {
 	const navigation = useNavigation()
@@ -44,7 +45,10 @@ const Offers = () => {
 
 	useEffect(() => {
 		if (tripId && trip?.id === tripId) wasCurrentTrip.current = true
-		else if (tripId && wasCurrentTrip.current) navigation.navigate('ClientTabs', { screen: 'Home', params: { tripSuccess: 'طلب الرحلة لم يعد متاحًا.' } })
+		else if (tripId && wasCurrentTrip.current) {
+			Keyboard.dismiss()
+			navigation.navigate('ClientTabs', { screen: 'Home', params: { tripSuccess: 'طلب الرحلة لم يعد متاحًا.' } })
+		}
 	}, [navigation, trip?.id, tripId])
 
 	const loadOffers = useCallback(() => {
@@ -54,6 +58,7 @@ const Offers = () => {
 			.then(([offersResponse, couponsResponse, tripsResponse]) => {
 				const currentTrip = (tripsResponse.data?.data || []).find(item => item.id === tripId)
 				if (!currentTrip || currentTrip.status !== 'PENDING') {
+					Keyboard.dismiss()
 					navigation.navigate('ClientTabs', { screen: 'Home', params: { tripSuccess: 'طلب الرحلة لم يعد متاحًا.' } })
 					return
 				}
@@ -64,6 +69,7 @@ const Offers = () => {
 				const status = requestError.response?.status
 				const offersUrl = `/client/trips/${tripId}/offers`
 				if ([400, 404].includes(status) && requestError.config?.url?.includes(offersUrl)) {
+					Keyboard.dismiss()
 					navigation.navigate('ClientTabs', { screen: 'Home', params: { tripSuccess: 'طلب الرحلة لم يعد متاحًا.' } })
 				} else setError('تعذر تحميل العروض حاليًا')
 			})
@@ -111,6 +117,7 @@ const Offers = () => {
 			const response = await client.patch(`/client/offers/${offerId}/accept`, payload)
 			dispatch(hydrateCurrentTrip(response.data.data))
 			setWalletIssue(null)
+			Keyboard.dismiss()
 			navigation.replace('TripTracking', { trip: response.data.data })
 		} catch (requestError) {
 			if (requestError.response?.data?.field === 'INSUFFICIENT_WALLET_BALANCE') {
@@ -126,7 +133,7 @@ const Offers = () => {
 	return (
 		<View style={{ flex: 1, backgroundColor: colors.background }}>
 			<View style={{ flexDirection: 'row-reverse', alignItems: 'center', gap: 10, paddingTop: insets.top + 12, paddingHorizontal: 16, paddingBottom: 12 }}>
-				<Pressable onPress={() => navigation.goBack()} hitSlop={10} style={{ width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surfaceElevated }}>
+				<Pressable onPress={() => { Keyboard.dismiss(); navigation.goBack(); }} hitSlop={10} style={{ width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surfaceElevated }}>
 					<Ionicons name='chevron-forward' size={20} color={colors.textPrimary} />
 				</Pressable>
 				<Text style={{ ...theme.typography.title, color: colors.textPrimary }}>عروض السائقين</Text>
@@ -135,7 +142,7 @@ const Offers = () => {
 			{loading && !offers.length ? (
 				<View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}><ActivityIndicator color={colors.primary} /></View>
 			) : (
-				<ScrollView
+				<KeyboardScreen
 					contentContainerStyle={{ padding: 16, gap: 12, flexGrow: 1 }}
 					refreshControl={<RefreshControl refreshing={loading} onRefresh={loadOffers} tintColor={colors.primary} />}
 				>
@@ -204,7 +211,7 @@ const Offers = () => {
 										رصيدك في المحفظة غير كافٍ ({walletIssue.walletBalance ?? 0} من {walletIssue.price ?? offer.price}).
 									</Text>
 									<Pressable disabled={acceptingId === offer.id || offer.counterPrice != null} onPress={() => acceptOffer(offer.id, 'CASH')} style={{ minHeight: 44, alignItems: 'center', justifyContent: 'center', borderRadius: 12, backgroundColor: colors.error, opacity: acceptingId === offer.id || offer.counterPrice != null ? 0.65 : 1 }}>
-										{acceptingId === offer.id ? <ActivityIndicator color='#FFFFFF' /> : <Text style={{ color: '#FFFFFF', fontWeight: '800' }}>ادفع نقدًا بدلًا من ذلك</Text>}
+										{acceptingId === offer.id ? <ActivityIndicator color={colors.onPrimary} /> : <Text style={{ color: colors.onPrimary, fontWeight: '800' }}>ادفع نقدًا بدلًا من ذلك</Text>}
 									</Pressable>
 									<Pressable disabled={acceptingId === offer.id} onPress={() => setWalletIssue(null)}><Text style={{ color: colors.textMuted, textAlign: 'center' }}>رجوع</Text></Pressable>
 								</View>
@@ -215,7 +222,7 @@ const Offers = () => {
 							)}
 						</View>
 					))}
-				</ScrollView>
+				</KeyboardScreen>
 			)}
 		</View>
 	)

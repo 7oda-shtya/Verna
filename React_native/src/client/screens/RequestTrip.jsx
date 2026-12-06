@@ -4,7 +4,7 @@ import { useNavigation, useRoute } from '@react-navigation/native'
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import { getRouteRequest } from '../../api/routing.api'
 import { nearestPlaceRequest } from '../services/place.service'
-import { ActivityIndicator, Alert, Modal, Pressable, Text, View } from 'react-native'
+import { ActivityIndicator, Alert, Keyboard, Modal, Pressable, Text, View } from 'react-native'
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import Ionicons from '@expo/vector-icons/Ionicons'
 import TripRouteMap from '../components/map/TripRouteMap'
@@ -17,6 +17,8 @@ import TripBookingDetails from '../components/trip/TripBookingDetails'
 import { updateSavedPlace, updateSavedTrip } from '../../redux/slices/client/librarySlice'
 import { TOUR_IDS, TourTarget, useTour } from '../../tour'
 import AppTextField from '../../shared/components/AppTextField'
+import KeyboardScreen from '../../shared/components/KeyboardScreen'
+import { KeyboardAvoidingView, KeyboardProvider } from 'react-native-keyboard-controller'
 
 export const TRIP_DRAFT_STORAGE_KEY = 'tripDraft'
 
@@ -64,7 +66,7 @@ const RequestTrip = () => {
 	const [submitting, setSubmitting] = useState(false)
 	const [bookingError, setBookingError] = useState('')
 	const submissionLock = useRef(false)
-	const { startTour, isTourSeen, ready: tourReady, activeTourId, currentStep } = useTour()
+	const { startTour, isTourSeen, ready: tourReady, activeTourId } = useTour()
 
 	useEffect(() => {
 		if (!toast) return
@@ -293,6 +295,7 @@ const RequestTrip = () => {
 				vehicleCategory,
 			}))
 			await AsyncStorage.removeItem(TRIP_DRAFT_STORAGE_KEY)
+			Keyboard.dismiss()
 			navigation.navigate('ClientTabs', {
 				screen: 'Home',
 				params: {
@@ -389,7 +392,7 @@ const RequestTrip = () => {
 			/>
 
 			<Pressable
-				onPress={() => navigation.goBack()}
+				onPress={() => { Keyboard.dismiss(); navigation.goBack(); }}
 				hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
 				className='w-12 h-12 rounded-full items-center justify-center z-10'
 				style={{ position: 'absolute', top: topBarOffset, right: 12, backgroundColor: colors.overlay, ...elevation.floating }}
@@ -417,7 +420,7 @@ const RequestTrip = () => {
 			/>
 
 			<Pressable
-				onPress={() => navigation.navigate('SuggestPlace')}
+				onPress={() => { Keyboard.dismiss(); navigation.navigate('SuggestPlace'); }}
 				className='absolute self-center px-4 py-2 rounded-full'
 				style={{ bottom: bottomBarOffset + 112, backgroundColor: colors.overlay, borderColor: colors.border, borderWidth: theme.borderWidths.subtle, ...elevation.floating }}
 			>
@@ -535,9 +538,12 @@ const RequestTrip = () => {
 				</Pressable>
 			</Modal>
 
-			<Modal transparent visible={saveModalVisible} animationType='fade' onRequestClose={() => setSaveModalVisible(false)}>
-				<Pressable className='flex-1 items-center justify-center px-5' style={{ backgroundColor: colors.backdrop }} onPress={() => setSaveModalVisible(false)}>
-					<Pressable className='w-full p-5 gap-4' style={theme.components.modal} onPress={event => event.stopPropagation()}>
+			<Modal transparent visible={saveModalVisible} animationType='fade' statusBarTranslucent navigationBarTranslucent onRequestClose={() => setSaveModalVisible(false)}>
+				<KeyboardProvider>
+					<KeyboardAvoidingView behavior='padding' style={{ flex: 1 }}>
+						<Pressable className='flex-1 items-center justify-center px-5' style={{ backgroundColor: colors.backdrop }} onPress={() => setSaveModalVisible(false)}>
+							<Pressable className='w-full' style={theme.components.modal} onPress={event => event.stopPropagation()}>
+								<KeyboardScreen style={{ flex: 0, maxHeight: '90%' }} contentContainerStyle={{ padding: 20, gap: 16 }}>
 						<View className='flex-row items-center justify-between'>
 							<Text style={{ ...theme.typography.title, color: colors.textPrimary }}>حفظ في المفضلة</Text>
 							<Pressable onPress={() => setSaveModalVisible(false)}>
@@ -650,8 +656,11 @@ const RequestTrip = () => {
 						</> : (
 							<Text className='text-center' style={{ ...theme.typography.caption, color: colors.textSecondary }}>اختار الأول إذا كنت عايز تحفظ مكان أو رحلة كاملة.</Text>
 						)}
-					</Pressable>
-				</Pressable>
+								</KeyboardScreen>
+							</Pressable>
+						</Pressable>
+					</KeyboardAvoidingView>
+				</KeyboardProvider>
 			</Modal>
 		</SafeAreaView>
 	)

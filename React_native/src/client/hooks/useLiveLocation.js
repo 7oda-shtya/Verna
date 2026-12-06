@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { AppState } from 'react-native';
 import * as Location from 'expo-location';
 import * as TaskManager from 'expo-task-manager';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -10,6 +11,11 @@ const ACTIVE_TRIP_KEY = 'activeTripId';
 const ACTIVE_TRIP_ROLE_KEY = 'activeTripLocationRole';
 const LAST_BACKGROUND_SEND_KEY = 'lastBackgroundLocationSend';
 let locationConsumerCount = 0;
+const tripConsumerCounts = new Map();
+const latestTripLocations = new Map();
+const FOREGROUND_HEARTBEAT_MS = 10_000;
+
+export const getLatestTripLocation = tripId => latestTripLocations.get(tripId) || null;
 
 // Background points are batched by the OS and can arrive faster than useful for a party-location
 // marker once the app isn't foregrounded, so — for the DRIVER only — we additionally require BOTH
@@ -51,7 +57,9 @@ export default function useLiveLocation(tripId, active = true, isDriver = false)
   useEffect(() => {
     if (!tripId || !active) return undefined;
     locationConsumerCount += 1;
+    tripConsumerCounts.set(tripId, (tripConsumerCounts.get(tripId) || 0) + 1);
     let foregroundSubscription;
+    let heartbeatTimer;
     let cancelled = false;
 
     const start = async () => {
@@ -66,6 +74,7 @@ export default function useLiveLocation(tripId, active = true, isDriver = false)
           if (cancelled) return;
           setLocation(current);
           const { latitude: lat, longitude: lng } = current.coords;
+          latestTripLocations.set(tripId, { lat, lng, timestamp: current.timestamp || Date.now() });
           emit('location:update', { tripId, lat, lng }).catch(() => {});
         },
       );
@@ -73,6 +82,12 @@ export default function useLiveLocation(tripId, active = true, isDriver = false)
         foregroundSubscription.remove();
         return;
       }
+
+      heartbeatTimer = setInterval(() => {
+        if (cancelled || AppState.currentState !== 'active') return;
+        const latest = latestTripLocations.get(tripId);
+        if (latest) emit('location:update', { tripId, lat: latest.lat, lng: latest.lng }).catch(() => {});
+      }, FOREGROUND_HEARTBEAT_MS);
 
       const background = await Location.requestBackgroundPermissionsAsync();
       if (cancelled) return;
@@ -101,7 +116,15 @@ export default function useLiveLocation(tripId, active = true, isDriver = false)
     return () => {
       cancelled = true;
       foregroundSubscription?.remove();
+      if (heartbeatTimer) clearInterval(heartbeatTimer);
       locationConsumerCount -= 1;
+      const tripConsumers = (tripConsumerCounts.get(tripId) || 1) - 1;
+      if (tripConsumers <= 0) {
+        tripConsumerCounts.delete(tripId);
+        latestTripLocations.delete(tripId);
+      } else {
+        tripConsumerCounts.set(tripId, tripConsumers);
+      }
       if (locationConsumerCount === 0) {
         AsyncStorage.multiRemove([ACTIVE_TRIP_KEY, ACTIVE_TRIP_ROLE_KEY, LAST_BACKGROUND_SEND_KEY]);
         Location.hasStartedLocationUpdatesAsync(LOCATION_TASK)

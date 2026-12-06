@@ -1,4 +1,4 @@
-import { useCallback, useEffect } from 'react';
+import { useCallback, useEffect, useRef } from 'react';
 import { AppState } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import { useDispatch, useSelector } from 'react-redux';
@@ -6,11 +6,15 @@ import usePushNotifications from '../../client/hooks/usePushNotifications';
 import { fetchActiveTrip, fetchAvailableTrips, setActiveTrip, updateOffer } from '../../redux/slices/driver/tripSlice';
 import { on } from '../../client/services/socket.service';
 import { isDriverFeedSubscribed, markTripPushReceived } from '../services/driverTripAlerts';
+import { fetchUnreadChatCount, setUnreadCount } from '../../redux/slices/chatSlice';
+import { navigateForNotification } from '../../notifications/notificationRouting';
+import { navigateWhenReady } from '../../navigation/navigationRef';
 
 export default function DriverPushNotificationListener() {
   const dispatch = useDispatch();
   const navigation = useNavigation<any>();
   const accountStatus = useSelector((state: any) => state.auth.accountStatus);
+  const completedEvents = useRef(new Map<string, number>());
   useEffect(() => {
     let unsubscribers: (() => void)[] = [];
     let cancelled = false;
@@ -32,36 +36,41 @@ export default function DriverPushNotificationListener() {
           dispatch(updateOffer({ id: payload.offerId, counterPrice: payload.counterPrice }));
         }
       }),
-      on('trip:status', () => {
+      on('trip:status', (payload: any) => {
+        if (payload?.status === 'COMPLETED' && typeof payload.tripId === 'string') {
+          const lastHandledAt = completedEvents.current.get(payload.tripId) || 0;
+          if (Date.now() - lastHandledAt >= 5000) {
+            completedEvents.current.set(payload.tripId, Date.now());
+            navigateWhenReady('TripRating', { tripId: payload.tripId });
+          }
+        }
         (dispatch as any)(fetchActiveTrip());
+      }),
+      on('chat:message', () => (dispatch as any)(fetchUnreadChatCount())),
+      on('chat:unread', (payload: any) => {
+        if (Number.isFinite(Number(payload?.count))) {
+          dispatch(setUnreadCount(Number(payload.count)));
+        } else {
+          (dispatch as any)(fetchUnreadChatCount());
+        }
       }),
     ]).then(fns => { if (cancelled) fns.forEach(fn => fn()); else unsubscribers = fns; });
     return () => { cancelled = true; unsubscribers.forEach(fn => fn()); };
   }, [dispatch, navigation]);
 
   const onNotification = useCallback((data: Record<string, unknown>, fromTap: boolean) => {
+    if (data?.type === 'CHAT_MESSAGE') (dispatch as any)(fetchUnreadChatCount());
     if (data?.type === 'NEW_RIDE_REQUEST') {
       const liveFeedHandlesAlert = AppState.currentState === 'active' && isDriverFeedSubscribed();
       if (typeof data.tripId === 'string' && !liveFeedHandlesAlert) markTripPushReceived(data.tripId);
       if (!['PENDING', 'REJECTED'].includes(accountStatus)) (dispatch as any)(fetchAvailableTrips());
-      return;
-    }
-    if (data?.type === 'TRIP_STATUS') {
+    } else if (data?.type === 'TRIP_STATUS') {
       (dispatch as any)(fetchActiveTrip());
-      return;
+    } else if (data?.type === 'OFFER_ACCEPTED' && typeof data.tripId === 'string') {
+      dispatch(setActiveTrip({ id: data.tripId, status: 'BOOKED' }));
     }
-    if (data?.type === 'OFFER_COUNTER' && typeof data.tripId === 'string' && fromTap) {
-      navigation.navigate('DriverTabs', { screen: 'MyOffers' });
-      return;
-    }
-    if (data?.type === 'BOOKED_TRIP_REMINDER' && typeof data.tripId === 'string' && fromTap) {
-      navigation.navigate('ActiveTrip');
-      return;
-    }
-    if (data?.type !== 'OFFER_ACCEPTED' || typeof data.tripId !== 'string') return;
-    dispatch(setActiveTrip({ id: data.tripId, status: 'BOOKED' }));
-    navigation.navigate('ActiveTrip');
-  }, [accountStatus, dispatch, navigation]);
+    if (fromTap) navigateForNotification(data, 'DRIVER');
+  }, [accountStatus, dispatch]);
   usePushNotifications(true, onNotification);
   return null;
 }

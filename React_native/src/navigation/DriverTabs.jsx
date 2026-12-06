@@ -5,6 +5,7 @@ import DriverHome from '../driver/screens/DriverHome'
 import MyOffers from '../driver/screens/MyOffers'
 import DriverNotifications from '../driver/screens/Notifications'
 import DriverProfile from '../driver/screens/DriverProfile'
+import ChatsScreen from '../shared/screens/ChatsScreen'
 
 const Tab = createBottomTabNavigator()
 
@@ -16,6 +17,7 @@ const DriverTabs = () => {
 		<Tab.Navigator screenOptions={{ headerShown: false }} tabBar={props => <DriverTabBar {...props} />}>
 			<Tab.Screen name='Home' component={DriverHome} />
 			<Tab.Screen name='MyOffers' component={MyOffers} />
+			<Tab.Screen name='Chats' component={ChatsScreen} />
 			<Tab.Screen name='Notifications' component={DriverNotifications} />
 			<Tab.Screen name='Profile' component={DriverProfile} />
 		</Tab.Navigator>

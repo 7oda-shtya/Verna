@@ -12,6 +12,9 @@ import usePushNotifications from './src/client/hooks/usePushNotifications';
 import SplashAnimation from './src/shared/components/SplashAnimation';
 import { TourBootstrap, TourOverlay, TourProvider } from './src/tour';
 import * as SplashScreen from 'expo-splash-screen';
+import { KeyboardProvider } from 'react-native-keyboard-controller';
+import ErrorBoundary from './src/shared/components/ErrorBoundary';
+import { useTheme } from './src/theme/useTheme';
 
 const restoreSession = process.env.APP_VARIANT === 'driver'
 	? require('./src/redux/slices/driver/authSlice').restoreSession
@@ -24,6 +27,7 @@ function AppContent() {
 	const dispatch = useDispatch<any>();
 	const sessionChecked = useSelector((state: any) => state.auth.sessionChecked);
 	const isAuthenticated = useSelector((state: any) => state.auth.isAuthenticated);
+	const { theme } = useTheme();
 	usePushNotifications(isAuthenticated);
 
 	const [showSplash, setShowSplash] = useState(true);
@@ -82,7 +86,9 @@ function AppContent() {
 			<TourBootstrap enabled={sessionChecked && !showSplash} />
 
 			{/* بيتركب على طول تحت السبلاش، عشان لما يختفي يبقى فيه محتوى جاهز يظهر فوراً */}
-			<RootNavigator />
+			<ErrorBoundary theme={theme}>
+				<RootNavigator />
+			</ErrorBoundary>
 
 			<TourOverlay />
 
@@ -98,10 +104,12 @@ function AppContent() {
 
 export default function App() {
 	return (
-		<SafeAreaProvider>
-			<Provider store={store}>
-				<AppContent />
-			</Provider>
-		</SafeAreaProvider>
+		<KeyboardProvider>
+			<SafeAreaProvider>
+				<Provider store={store}>
+					<AppContent />
+				</Provider>
+			</SafeAreaProvider>
+		</KeyboardProvider>
 	);
 }

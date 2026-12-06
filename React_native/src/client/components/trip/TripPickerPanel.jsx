@@ -5,6 +5,7 @@ import { searchPlaceRequest } from '../../services/place.service'
 import { useTheme } from '../../../theme/useTheme'
 import { TourTarget } from '../../../tour'
 import AppTextField from '../../../shared/components/AppTextField'
+import KeyboardScreen from '../../../shared/components/KeyboardScreen'
 
 const SearchBox = ({ active, onSelect }) => {
 	const [query, setQuery] = useState('')
@@ -52,30 +53,32 @@ const SearchBox = ({ active, onSelect }) => {
 
 	return (
 		<View className='px-3 py-2' style={{ backgroundColor: colors.surface, borderTopColor: colors.divider, borderTopWidth: theme.borderWidths.subtle }}>
-			<View className='relative justify-center'>
-				<AppTextField
-					kind='text'
-					value={query}
-					onChangeText={setQuery}
-					placeholder='اكتب اسم المكان، أو حدد من الخريطة مباشرة'
-					style={{ ...theme.typography.body }}
-				/>
-				{loading && (
-					<ActivityIndicator size='small' color={colors.primary} className='absolute left-3' />
-				)}
-			</View>
+			<KeyboardScreen style={{ flex: 0, maxHeight: 280 }} contentContainerStyle={{ flexGrow: 0 }}>
+				<View className='relative justify-center'>
+					<AppTextField
+						kind='text'
+						value={query}
+						onChangeText={setQuery}
+						placeholder='اكتب اسم المكان، أو حدد من الخريطة مباشرة'
+						style={{ ...theme.typography.body }}
+					/>
+					{loading && (
+						<ActivityIndicator size='small' color={colors.primary} className='absolute left-3' />
+					)}
+				</View>
 
-			{results.map(place => (
-				<Pressable
-					key={place.id || place._id}
-					onPress={() => onSelect(place)}
-					className='py-2.5 flex-row items-center gap-2'
-					style={{ borderBottomColor: colors.divider, borderBottomWidth: theme.borderWidths.subtle }}
-				>
-					<Ionicons name='location-outline' size={16} color={colors.iconInactive} />
-					<Text className='flex-1' style={{ ...theme.typography.caption, color: colors.textPrimary }}>{place.name}</Text>
-				</Pressable>
-			))}
+				{results.map(place => (
+					<Pressable
+						key={place.id || place._id}
+						onPress={() => onSelect(place)}
+						className='py-2.5 flex-row items-center gap-2'
+						style={{ borderBottomColor: colors.divider, borderBottomWidth: theme.borderWidths.subtle }}
+					>
+						<Ionicons name='location-outline' size={16} color={colors.iconInactive} />
+						<Text className='flex-1' style={{ ...theme.typography.caption, color: colors.textPrimary }}>{place.name}</Text>
+					</Pressable>
+				))}
+			</KeyboardScreen>
 		</View>
 	)
 }
@@ -141,7 +144,7 @@ const TripPickerPanel = ({
 				)}
 
 				<PickerRow
-					dotColor='#34d399' placeholder='منين؟' name={startPin?.name}
+					dotColor={colors.success} placeholder='منين؟' name={startPin?.name}
 					isActive={pickTarget === 'start'}
 					onPick={onPickStart}
 					onSelect={onSelectStart}
@@ -153,7 +156,7 @@ const TripPickerPanel = ({
 				{waypointPins.map((wp, i) => (
 					<PickerRow
 						key={i}
-						dotColor='#60a5fa' placeholder={`محطة ${i + 1}`} name={wp?.name}
+						dotColor={colors.info} placeholder={`محطة ${i + 1}`} name={wp?.name}
 						isActive={pickTarget === 'waypoint' && activeWaypointIndex === i}
 						onPick={() => onPickWaypoint(i)}
 						onSelect={place => onSelectWaypoint(i, place)}
@@ -162,7 +165,7 @@ const TripPickerPanel = ({
 				))}
 
 				<PickerRow
-					dotColor='#f87171' placeholder='رايح فين؟' name={endPin?.name}
+					dotColor={colors.error} placeholder='رايح فين؟' name={endPin?.name}
 					isActive={pickTarget === 'end'}
 					onPick={onPickEnd}
 					onSelect={onSelectEnd}

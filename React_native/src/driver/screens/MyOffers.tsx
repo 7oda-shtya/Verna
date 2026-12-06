@@ -2,12 +2,14 @@ import React, { useCallback, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, Text, View } from 'react-native';
 // Header now provides the top safe-area inset itself, so the root is a plain View.
 import DriverHeader from '../components/DriverHeader';
-import { useFocusEffect } from '@react-navigation/native';
+import { useFocusEffect, useNavigation, useRoute } from '@react-navigation/native';
 import { useDispatch, useSelector } from 'react-redux';
 import { useTheme } from '../../theme/useTheme';
 import { cancelOffer, fetchMyOffers, updateOffer } from '../../redux/slices/driver/tripSlice';
 import { respondToOfferRequest } from '../../api/driver.api';
 import Tag from '../../client/components/Tag';
+import Toast from '../../shared/components/Toast';
+import { useTabBarSpace } from '../../navigation/useTabBarSpace';
 
 const STATUS_TAGS: Record<string, { label: string; color: 'amber' | 'green' | 'red' | 'blue' }> = {
   PENDING: { label: 'بانتظار الرد', color: 'amber' },
@@ -18,12 +20,16 @@ const STATUS_TAGS: Record<string, { label: string; color: 'amber' | 'green' | 'r
 
 export default function MyOffers() {
   const dispatch = useDispatch<any>();
+  const navigation = useNavigation<any>();
+  const route = useRoute<any>();
   const { theme } = useTheme();
   const { colors } = theme;
+  const tabBarSpace = useTabBarSpace();
   const offers = useSelector((state: any) => state.trip.offers);
   const [cancellingId, setCancellingId] = useState<string | null>(null);
   const [respondingId, setRespondingId] = useState<string | null>(null);
   const [error, setError] = useState('');
+  const clearToast = useCallback(() => navigation.setParams({ toast: undefined }), [navigation]);
 
   useFocusEffect(useCallback(() => {
     (dispatch as any)(fetchMyOffers()).unwrap().then(() => setError('')).catch((message: string) => setError(message));
@@ -53,7 +59,8 @@ export default function MyOffers() {
   return (
     <View style={{ flex: 1, backgroundColor: theme.colors.background }}>
       <DriverHeader />
-      <ScrollView style={{ flex: 1, backgroundColor: theme.colors.background }} contentContainerStyle={{ paddingHorizontal: 18, paddingBottom: 110, gap: 14 }}>
+      <Toast message={route.params?.toast} visible={Boolean(route.params?.toast)} onHide={clearToast} />
+      <ScrollView style={{ flex: 1, backgroundColor: theme.colors.background }} contentContainerStyle={{ paddingHorizontal: 18, paddingBottom: Math.max(110, tabBarSpace), gap: 14 }}>
         <Text style={{ ...theme.typography.display, color: colors.textPrimary }}>عروضي</Text>
         {error ? <Text style={{ color: colors.error, textAlign: 'right' }}>{error}</Text> : null}
 

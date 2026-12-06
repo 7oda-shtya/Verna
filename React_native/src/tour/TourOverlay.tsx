@@ -3,6 +3,7 @@ import { Modal, Pressable, Text, useWindowDimensions, View } from 'react-native'
 import Svg, { Defs, Mask, Rect } from 'react-native-svg';
 import Animated, { useAnimatedProps, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useTour } from './TourContext';
+import { useTheme } from '../theme/useTheme';
 
 const AnimatedRect = Animated.createAnimatedComponent(Rect);
 
@@ -11,6 +12,8 @@ const clamp = (value: number, min: number, max: number) => Math.max(min, Math.mi
 const formatStepNumber = (value: number) => new Intl.NumberFormat('ar-EG').format(value);
 
 export const TourOverlay = () => {
+	const { theme } = useTheme();
+	const { colors } = theme;
 	const { width: screenWidth, height: screenHeight } = useWindowDimensions();
 	const { activeTourId, currentStepIndex, steps, currentStep, currentRect, nextStep, skipTour } = useTour();
 	const holeX = useSharedValue(0);
@@ -75,8 +78,8 @@ export const TourOverlay = () => {
 							<AnimatedRect animatedProps={animatedHoleProps} fill='black' />
 						</Mask>
 					</Defs>
-					<Rect x='0' y='0' width={screenWidth} height={screenHeight} fill='rgba(0, 0, 0, 0.74)' mask='url(#tourMask)' />
-					<AnimatedRect animatedProps={animatedHoleProps} fill='none' stroke='rgba(255,255,255,0.9)' strokeWidth={2} />
+					<Rect x='0' y='0' width={screenWidth} height={screenHeight} fill={colors.backdrop} mask='url(#tourMask)' />
+					<AnimatedRect animatedProps={animatedHoleProps} fill='none' stroke={colors.textPrimary} strokeWidth={2} />
 				</Svg>
 
 				<Pressable style={{ flex: 1 }} onPress={() => {}}>
@@ -88,29 +91,29 @@ export const TourOverlay = () => {
 								left: tooltipPlacement?.left ?? 16,
 								top: tooltipPlacement?.top ?? 16,
 								width: tooltipPlacement?.width ?? 300,
-								backgroundColor: 'rgba(15, 23, 42, 0.96)',
+								backgroundColor: colors.overlay,
 								borderRadius: 20,
 								padding: 16,
 								borderWidth: 1,
-								borderColor: 'rgba(255,255,255,0.14)',
+								borderColor: colors.border,
 								elevation: 18,
 							},
 							tooltipStyle,
 						]}
 					>
-						<Text style={{ color: '#F8FAFC', fontSize: 18, fontWeight: '800', textAlign: 'right' }}>{currentStep.title}</Text>
-						<Text style={{ color: 'rgba(248,250,252,0.82)', fontSize: 13, lineHeight: 22, textAlign: 'right', marginTop: 8 }}>{currentStep.description}</Text>
+						<Text style={{ color: colors.textPrimary, fontSize: 18, fontWeight: '800', textAlign: 'right' }}>{currentStep.title}</Text>
+						<Text style={{ color: colors.textSecondary, fontSize: 13, lineHeight: 22, textAlign: 'right', marginTop: 8 }}>{currentStep.description}</Text>
 
 						<View style={{ flexDirection: 'row-reverse', justifyContent: 'space-between', alignItems: 'center', marginTop: 14 }}>
-							<Text style={{ color: 'rgba(248,250,252,0.66)', fontSize: 12, fontWeight: '700' }}>
+							<Text style={{ color: colors.textMuted, fontSize: 12, fontWeight: '700' }}>
 								{formatStepNumber(currentStepIndex + 1)} من {formatStepNumber(totalSteps)}
 							</Text>
 							<View style={{ flexDirection: 'row-reverse', gap: 8 }}>
-								<Pressable onPress={skipTour} style={{ paddingHorizontal: 14, paddingVertical: 10, borderRadius: 14, backgroundColor: 'rgba(255,255,255,0.08)' }}>
-									<Text style={{ color: '#F8FAFC', fontSize: 13, fontWeight: '700' }}>تخطي</Text>
+								<Pressable onPress={skipTour} style={{ paddingHorizontal: 14, paddingVertical: 10, borderRadius: 14, backgroundColor: colors.surfaceElevated }}>
+									<Text style={{ color: colors.textPrimary, fontSize: 13, fontWeight: '700' }}>تخطي</Text>
 								</Pressable>
-								<Pressable onPress={nextStep} style={{ paddingHorizontal: 16, paddingVertical: 10, borderRadius: 14, backgroundColor: '#A3E635' }}>
-									<Text style={{ color: '#052E16', fontSize: 13, fontWeight: '800' }}>{isLastStep ? 'إنهاء' : 'التالي'}</Text>
+								<Pressable onPress={nextStep} style={{ paddingHorizontal: 16, paddingVertical: 10, borderRadius: 14, backgroundColor: colors.primary }}>
+									<Text style={{ color: colors.onPrimary, fontSize: 13, fontWeight: '800' }}>{isLastStep ? 'إنهاء' : 'التالي'}</Text>
 								</Pressable>
 							</View>
 						</View>

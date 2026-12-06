@@ -1,5 +1,5 @@
 import React, { useRef, useState } from 'react';
-import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, SafeAreaView, ScrollView, Text, View } from 'react-native';
+import { ActivityIndicator, Keyboard, Pressable, SafeAreaView, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useSelector } from 'react-redux';
 import { requestOtpRequest } from '../../api/auth.api';
@@ -9,6 +9,7 @@ import useCountdown from '../../hooks/useCountdown';
 import AppTextField from '../components/AppTextField';
 import { useTheme } from '../../theme/useTheme';
 import AuthBackdrop from '../components/AuthBackdrop';
+import KeyboardScreen from '../components/KeyboardScreen';
 
 function normalizeEgyptianPhone(value) {
 	const digits = toLatinDigits(value).replace(/\D/g, '');
@@ -42,6 +43,7 @@ export default function ForgotPasswordScreen({ navigation, route }) {
 		try {
 			const response = await requestOtpRequest(phone, 'PASSWORD_RESET');
 			const cooldownSeconds = Number(response.data?.data?.retryAfterSeconds) || 60;
+			Keyboard.dismiss();
 			navigation.navigate('OtpVerification', {
 				phone,
 				purpose: 'PASSWORD_RESET',
@@ -64,10 +66,9 @@ export default function ForgotPasswordScreen({ navigation, route }) {
 	return (
 		<SafeAreaView style={{ flex: 1, backgroundColor: colors.background }}>
 			<AuthBackdrop>
-				<KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
-					<ScrollView contentContainerStyle={{ flexGrow: 1, justifyContent: 'center', padding: 24 }} keyboardShouldPersistTaps='handled' keyboardDismissMode='on-drag'>
+				<KeyboardScreen contentContainerStyle={{ justifyContent: 'center', padding: 24 }}>
 						<View style={{ ...theme.components.card, width: '100%', maxWidth: 448, alignSelf: 'center', padding: 22, gap: 16, backgroundColor: colors.overlay, borderRadius: 20 }}>
-							<Pressable onPress={() => navigation.goBack()} style={{ alignSelf: 'flex-start', minHeight: 44, justifyContent: 'center' }}>
+							<Pressable onPress={() => { Keyboard.dismiss(); navigation.goBack(); }} style={{ alignSelf: 'flex-start', minHeight: 44, justifyContent: 'center' }}>
 								<Ionicons name='arrow-back' size={24} color={colors.textPrimary} />
 							</Pressable>
 							<Text style={{ color: colors.textPrimary, fontSize: 25, fontWeight: '800', textAlign: 'center' }}>استعادة كلمة السر</Text>
@@ -82,8 +83,7 @@ export default function ForgotPasswordScreen({ navigation, route }) {
 								{loading ? <ActivityIndicator color={colors.onPrimary} /> : <Text style={{ ...theme.components.primaryButtonText, textAlign: 'center' }}>{countdown.seconds > 0 ? `حاول بعد ${countdown.formatted}` : 'إرسال رمز الاستعادة'}</Text>}
 							</Pressable>
 						</View>
-					</ScrollView>
-				</KeyboardAvoidingView>
+				</KeyboardScreen>
 			</AuthBackdrop>
 		</SafeAreaView>
 	);

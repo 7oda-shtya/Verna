@@ -1,13 +1,14 @@
 import React, { useCallback, useRef, useState } from 'react';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
-import { ActivityIndicator, Image, KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, View } from 'react-native';
+import { ActivityIndicator, Image, Keyboard, Pressable, Text, View } from 'react-native';
 import { useDispatch } from 'react-redux';
 import { clearAuthError, register } from '../../redux/slices/client/authSlice';
 import { useTheme } from '../../theme/useTheme';
 import { useFocusEffect } from '@react-navigation/native';
 import AuthBackdrop from '../../shared/components/AuthBackdrop';
 import AppTextField from '../../shared/components/AppTextField';
+import KeyboardScreen from '../../shared/components/KeyboardScreen';
 
 const initialFieldErrors = { name: '', username: '', phone: '', email: '', password: '', confirmPassword: '' };
 
@@ -99,6 +100,7 @@ const ClientSignUp = ({ navigation }) => {
 					password,
 				}),
 			).unwrap();
+			Keyboard.dismiss();
 		} catch (err) {
 			if (err?.field && err.field in initialFieldErrors) {
 				setFieldErrors(prev => ({ ...prev, [err.field]: err.message }));
@@ -115,8 +117,7 @@ const ClientSignUp = ({ navigation }) => {
 			<StatusBar style={theme.statusBarStyle} />
 
 			<AuthBackdrop>
-				<KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} className='flex-1'>
-					<ScrollView contentContainerStyle={{ flexGrow: 1, paddingHorizontal: 24, paddingVertical: 32, paddingBottom: 48 }} keyboardShouldPersistTaps='handled' showsVerticalScrollIndicator={false}>
+				<KeyboardScreen contentContainerStyle={{ flexGrow: 1, paddingHorizontal: 24, paddingVertical: 32, paddingBottom: 48 }} showsVerticalScrollIndicator={false}>
 						<View className='w-full max-w-md self-center items-center'>
 								<Image source={require('../../../assets/images/Logo.png')} resizeMode='contain' className='h-20 w-52 mb-6' />
 
@@ -124,8 +125,8 @@ const ClientSignUp = ({ navigation }) => {
 									<Text className='text-center text-2xl font-bold mb-6' style={{ color: theme.colors.textPrimary }}>إنشاء حساب جديد</Text>
 
 									{generalError ? (
-										<View className='mb-4 rounded-xl bg-red-500/10 px-3 py-2' style={{ borderColor: theme.colors.error, borderWidth: theme.borderWidths.subtle }}>
-											<Text className='text-center text-red-400 text-sm'>{generalError}</Text>
+										<View className='mb-4 rounded-xl px-3 py-2' style={{ backgroundColor: theme.colors.errorMuted, borderColor: theme.colors.error, borderWidth: theme.borderWidths.subtle }}>
+											<Text className='text-center text-sm' style={{ color: theme.colors.error }}>{generalError}</Text>
 										</View>
 									) : null}
 
@@ -181,7 +182,7 @@ const ClientSignUp = ({ navigation }) => {
 										theme={theme}
 										label={
 											<>
-												البريد الإلكتروني <Text className='text-white/40 text-xs'>(اختياري)</Text>
+												البريد الإلكتروني <Text className='text-xs' style={{ color: theme.colors.textMuted }}>(اختياري)</Text>
 											</>
 										}
 										error={fieldErrors.email}>
@@ -249,28 +250,24 @@ const ClientSignUp = ({ navigation }) => {
 									<Pressable
 										onPress={handleRegister}
 										disabled={loading}
-										className='relative mt-6 overflow-hidden rounded-2xl bg-lime-400 py-4'
+										className='relative mt-6 overflow-hidden rounded-2xl py-4'
 										style={{
 											opacity: loading ? 0.7 : 1,
-											shadowColor: '#A3E635',
-											shadowOpacity: 0.9,
-											shadowRadius: 20,
-											shadowOffset: { width: 0, height: 0 },
-											elevation: 12,
+											backgroundColor: theme.colors.primary,
+											...theme.shadows.floating,
 										}}>
-										{loading ? <ActivityIndicator color='#000' /> : <Text className='text-center text-zinc-950 text-lg font-bold'>إنشاء حساب</Text>}
+										{loading ? <ActivityIndicator color={theme.colors.onPrimary} /> : <Text className='text-center text-lg font-bold' style={{ color: theme.colors.onPrimary }}>إنشاء حساب</Text>}
 									</Pressable>
 								</View>
 
 								<View className='mt-6 flex-row items-center justify-center gap-2'>
-									<Text className='text-white/80'>عندك حساب بالفعل؟</Text>
-									<Pressable onPress={() => navigation.navigate('Login')}>
-										<Text className='text-white font-bold underline'>سجل دخولك</Text>
+									<Text style={{ color: theme.colors.textSecondary }}>عندك حساب بالفعل؟</Text>
+									<Pressable onPress={() => { Keyboard.dismiss(); navigation.navigate('Login'); }}>
+											<Text style={{ color: theme.colors.primary, fontWeight: '700', textDecorationLine: 'underline' }}>سجل دخولك</Text>
 									</Pressable>
 								</View>
 						</View>
-					</ScrollView>
-				</KeyboardAvoidingView>
+				</KeyboardScreen>
 			</AuthBackdrop>
 		</SafeAreaView>
 	);

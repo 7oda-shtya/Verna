@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react'
-import { ActivityIndicator, Modal, Pressable, RefreshControl, ScrollView, Text, View } from 'react-native'
+import { ActivityIndicator, Image, Modal, Pressable, RefreshControl, ScrollView, Text, View } from 'react-native'
 import { Ionicons } from '@expo/vector-icons'
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import { useFocusEffect, useNavigation, useRoute } from '@react-navigation/native'
@@ -13,6 +13,8 @@ import { getStoredReputation } from '../../utils/reputation'
 import { ReputationDetailsModal, TemporaryBanBanner } from '../components/ReputationStatus'
 import { getMeRequest } from '../../api/auth.api'
 import { TourTarget, TOUR_IDS } from '../../tour'
+import Toast from '../../shared/components/Toast'
+import { useTabBarSpace } from '../../navigation/useTabBarSpace'
 
 const ACTIVE_STATUSES = ['PENDING', 'BOOKED', 'STARTED', 'ONGOING']
 const TRIP_DRAFT_STORAGE_KEY = 'tripDraft'
@@ -24,12 +26,18 @@ const statusLabels = {
 	ONGOING: 'الرحلة جارية',
 }
 
+const getLeaderboardInitials = item => {
+	const label = item?.user?.name?.trim() || item?.user?.username?.trim()
+	return label ? label.split(/\s+/).slice(0, 2).map(part => part[0]).join('') : String(item?.rank ?? '?')
+}
+
 const ClientHome = () => {
 	const navigation = useNavigation()
 	const route = useRoute()
 	const dispatch = useDispatch()
 	const { theme } = useTheme()
 	const { colors, shadows: elevation } = theme
+	const tabBarSpace = useTabBarSpace()
 	const currentTrip = useSelector(state => state.trip?.currentTrip)
 	const user = useSelector(state => state.auth)
 	const reputation = getStoredReputation(user)
@@ -37,6 +45,8 @@ const ClientHome = () => {
 	const hasActiveTrip = Boolean(currentTrip?.id && ACTIVE_STATUSES.includes(tripStatus))
 	const canManageTrip = tripStatus === 'PENDING'
 	const [leaderboard, setLeaderboard] = useState([])
+	const [myLeaderboardRank, setMyLeaderboardRank] = useState(null)
+	const [myLeaderboardTripCount, setMyLeaderboardTripCount] = useState(0)
 	const [loadingLeaderboard, setLoadingLeaderboard] = useState(true)
 	const [refreshing, setRefreshing] = useState(false)
 	const [leaderboardError, setLeaderboardError] = useState('')
@@ -52,9 +62,14 @@ const ClientHome = () => {
 			else setLoadingLeaderboard(true)
 			setLeaderboardError('')
 			const response = await client.get('/shared/leaderboard')
-			setLeaderboard(response.data?.data?.currentWeek?.top10 ?? [])
+			const currentWeek = response.data?.data?.currentWeek
+			setLeaderboard(currentWeek?.top10 ?? [])
+			setMyLeaderboardRank(currentWeek?.myRank ?? null)
+			setMyLeaderboardTripCount(currentWeek?.myTripCount ?? 0)
 		} catch {
 			setLeaderboardError('تعذر تحميل الليدر بورد حالياً')
+			setMyLeaderboardRank(null)
+			setMyLeaderboardTripCount(0)
 		} finally {
 			setLoadingLeaderboard(false)
 			setRefreshing(false)
@@ -93,12 +108,6 @@ const ClientHome = () => {
 		return () => clearTimeout(timer)
 	}, [navigation, route.params?.tripSuccess])
 
-	useEffect(() => {
-		if (!toast) return
-		const timer = setTimeout(() => setToast(''), 3200)
-		return () => clearTimeout(timer)
-	}, [toast])
-
 	const handleEditTrip = async () => {
 		if (!canManageTrip) return
 		await AsyncStorage.setItem(TRIP_DRAFT_STORAGE_KEY, JSON.stringify({
@@ -129,17 +138,12 @@ const ClientHome = () => {
 	return (
 		<View className='flex-1 z-0' style={{ backgroundColor: colors.background }}>
 			<Header />
-			{toast ? (
-				<View className='absolute top-24 self-center z-50 flex-row-reverse items-center gap-2 rounded-full px-5 py-3' style={{ backgroundColor: colors.surfaceElevated, ...elevation.floating }}>
-					<Ionicons name='checkmark-circle' size={20} color={colors.primary} />
-					<Text style={{ ...theme.typography.body, fontWeight: '700', color: colors.textPrimary }}>{toast}</Text>
-				</View>
-			) : null}
+			<Toast message={toast} visible={Boolean(toast)} onHide={() => setToast('')} />
 			<ScrollView
 				className='flex-1'
 				showsVerticalScrollIndicator={false}
 				refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => loadLeaderboard({ refresh: true })} tintColor={colors.primary} colors={[colors.primary]} />}
-				contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 12, paddingBottom: 130, gap: 16 }}>
+				contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 12, paddingBottom: Math.max(130, tabBarSpace), gap: 16 }}>
 				<TemporaryBanBanner user={user} onShowDetails={() => setReputationDetailsVisible(true)} />
 				{!hasActiveTrip ? (user.isBanned ? (
 					<View className='w-full rounded-3xl p-5 items-center gap-2' style={{ backgroundColor: colors.surface, ...elevation.card }}>
@@ -256,9 +260,22 @@ const ClientHome = () => {
 							<Text className='text-sm flex-1 text-right' style={{ color: colors.textSecondary }}>{leaderboardError}</Text>
 							<Pressable onPress={() => loadLeaderboard()} className='flex-row-reverse items-center gap-1 rounded-xl px-3 py-2' style={{ backgroundColor: colors.primaryMuted }}><Ionicons name='refresh' size={16} color={colors.primary} /><Text className='text-xs font-bold' style={{ color: colors.primary }}>إعادة المحاولة</Text></Pressable>
 						</View>
-					) : leaderboard.length ? <View className='gap-3'>{leaderboard.slice(0, 5).map(item => (
-						<View key={`${item.id}-${item.rank}`} className='flex-row items-center justify-between rounded-2xl px-4 py-3' style={{ backgroundColor: colors.surfaceElevated }}><View className='flex-row items-center gap-3'><View className='h-9 w-9 items-center justify-center rounded-full' style={{ backgroundColor: colors.primaryMuted }}><Text className='font-bold' style={{ color: colors.primary }}>{item.rank}</Text></View><Text className='font-semibold' style={{ color: colors.textPrimary }}>{item?.user?.name ?? 'مستخدم'}</Text></View><Text className='font-bold' style={{ color: colors.textSecondary }}>{item.tripCount} رحلة</Text></View>
-					))}</View> : <Text className='text-sm' style={{ color: colors.textSecondary }}>لا توجد بيانات لليدر بورد حالياً.</Text>}
+					) : leaderboard.length ? <View className='gap-3'>{leaderboard.slice(0, 5).map(item => {
+						const rankColor = item.rank === 1 ? colors.warning : item.rank === 2 ? colors.textSecondary : item.rank === 3 ? colors.error : colors.primary
+						const isMe = Boolean(item.isMe || (user.id && (item.id === user.id || item.user?.id === user.id)))
+						const name = item.user?.name?.trim() || item.user?.username?.trim() || 'مستخدم'
+						return <View key={`${item.id}-${item.rank}`} className='flex-row items-center justify-between rounded-2xl px-4 py-3' style={{ backgroundColor: isMe ? colors.primaryMuted : item.rank === 1 ? colors.warningMuted : colors.surfaceElevated, borderColor: isMe ? colors.primary : item.rank === 1 ? colors.warning : colors.border, borderWidth: theme.borderWidths.subtle }}>
+							<View className='flex-row items-center gap-3 flex-1'>
+								<View className='h-9 w-9 items-center justify-center rounded-full' style={{ backgroundColor: item.rank <= 3 ? colors.overlay : colors.primaryMuted }}><Text className='font-bold' style={{ color: rankColor }}>{item.rank <= 3 ? '★' : item.rank}</Text></View>
+								{item.user?.avatar ? <Image source={{ uri: item.user.avatar }} className='h-10 w-10 rounded-full' style={{ backgroundColor: colors.surfaceElevated }} /> : <View className='h-10 w-10 items-center justify-center rounded-full' style={{ backgroundColor: colors.surfaceElevated }}><Text className='font-bold' style={{ color: colors.primary }}>{getLeaderboardInitials(item)}</Text></View>}
+								<View className='flex-1'>
+									<Text numberOfLines={1} className='font-semibold' style={{ color: colors.textPrimary }}>{name}</Text>
+									{item.user?.username ? <Text numberOfLines={1} className='text-xs' style={{ color: colors.textSecondary }}>@{item.user.username}</Text> : null}
+								</View>
+							</View>
+							<Text className='font-bold' style={{ color: colors.textSecondary }}>{item.tripCount} رحلة</Text>
+						</View>
+					})}{myLeaderboardRank > 5 ? <Text className='text-xs text-right' style={{ color: colors.textSecondary }}>ترتيبك: #{myLeaderboardRank} · {myLeaderboardTripCount} رحلة</Text> : null}</View> : <Text className='text-sm' style={{ color: colors.textSecondary }}>لا توجد بيانات لليدر بورد حالياً.</Text>}
 						</View>
 					</TourTarget>
 			</ScrollView>
@@ -271,7 +288,7 @@ const ClientHome = () => {
 						<View className='gap-2'><Text className='text-center' style={{ ...theme.typography.title, color: colors.textPrimary }}>حذف طلب الرحلة؟</Text><Text className='text-center' style={{ ...theme.typography.body, color: colors.textSecondary }}>سيتم إلغاء الطلب ولن يتمكن السائقون من تقديم عروض عليه.</Text></View>
 						{tripActionError ? <Text className='text-center' style={{ ...theme.typography.caption, color: colors.error }}>{tripActionError}</Text> : null}
 						<View className='flex-row-reverse gap-3'>
-							<Pressable disabled={cancelling} onPress={handleCancelTrip} className='flex-1 items-center justify-center rounded-2xl py-3.5' style={{ backgroundColor: colors.error }}>{cancelling ? <ActivityIndicator color='#fff' /> : <Text style={{ ...theme.typography.subtitle, color: '#fff' }}>تأكيد الحذف</Text>}</Pressable>
+							<Pressable disabled={cancelling} onPress={handleCancelTrip} className='flex-1 items-center justify-center rounded-2xl py-3.5' style={{ backgroundColor: colors.error }}>{cancelling ? <ActivityIndicator color={colors.onPrimary} /> : <Text style={{ ...theme.typography.subtitle, color: colors.onPrimary }}>تأكيد الحذف</Text>}</Pressable>
 							<Pressable disabled={cancelling} onPress={() => setCancelModalVisible(false)} className='flex-1 items-center justify-center rounded-2xl py-3.5' style={{ backgroundColor: colors.surface, borderColor: colors.border, borderWidth: theme.borderWidths.subtle }}><Text style={{ ...theme.typography.subtitle, color: colors.textPrimary }}>رجوع</Text></Pressable>
 						</View>
 					</Pressable>
