@@ -35,6 +35,28 @@ describe('notification service', () => {
     }]);
   });
 
+  test('persists notification data and includes the type in its serialized payload', async () => {
+    findTokens.mockResolvedValue([]);
+
+    await sendNotification({
+      userId: 'user-1',
+      title: 'رسالة جديدة',
+      body: 'لديك رسالة',
+      type: 'CHAT_MESSAGE',
+      data: { tripId: 'trip-1' },
+    });
+
+    expect(createNotification).toHaveBeenCalledWith({
+      data: {
+        userId: 'user-1',
+        title: 'رسالة جديدة',
+        body: 'لديك رسالة',
+        type: 'CHAT_MESSAGE',
+        data: { tripId: 'trip-1', type: 'CHAT_MESSAGE' },
+      },
+    });
+  });
+
   test('logs ticket errors and removes DeviceNotRegistered tokens', async () => {
     const logError = jest.spyOn(console, 'error').mockImplementation(() => {});
 

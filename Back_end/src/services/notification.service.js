@@ -34,12 +34,13 @@ async function checkAvailableReceipts() {
 
 export async function sendNotification({ userId, title, body, data = {}, type = null, channelId, priority }) {
   await checkAvailableReceipts();
-  await prisma.notification.create({ data: { userId, title, body, type } });
+  const notificationData = { ...data, ...(type ? { type } : {}) };
+  await prisma.notification.create({ data: { userId, title, body, type, data: notificationData } });
   const tokens = await prisma.deviceToken.findMany({ where: { userId }, select: { token: true } });
   const messages = tokens
     .filter(({ token }) => Expo.isExpoPushToken(token))
     // Keep the persisted type and the Expo payload aligned so clients can route notifications.
-    .map(({ token }) => ({ to: token, sound: 'default', title, body, data: { ...data, ...(type ? { type } : {}) }, ...(channelId ? { channelId } : {}), ...(priority ? { priority } : {}) }));
+    .map(({ token }) => ({ to: token, sound: 'default', title, body, data: notificationData, ...(channelId ? { channelId } : {}), ...(priority ? { priority } : {}) }));
   if (!messages.length) return [];
 
   const tickets = [];

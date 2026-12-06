@@ -54,11 +54,7 @@ export const makeOffer = catchAsync(async (req, res) => {
 		if (existingOffer) throw new ApiError(409, 'لديك عرض معلق بالفعل على هذه الرحلة');
 		return tx.offer.create({
 			data: { driverId: driverId(req), tripId, price, timeToReach, startTime, note },
-			include: {
-				trip: {
-					select: { id: true, startName: true, endName: true, ridersCount: true, status: true, scheduledTime: true },
-				},
-			},
+			include: { trip: true },
 		});
 	});
 
@@ -83,9 +79,7 @@ export const getMyOffers = catchAsync(async (req, res) => {
 			status: { in: ['PENDING', 'ACCEPTED', 'REJECTED', 'CANCELLED'] },
 		},
 		include: {
-			trip: {
-				select: { id: true, startName: true, endName: true, ridersCount: true, status: true, scheduledTime: true },
-			},
+			trip: true,
 		},
 		orderBy: { createdAt: 'desc' },
 		take: 50,
@@ -233,7 +227,8 @@ export const endTrip = catchAsync(async (req, res) => {
 	if (!trip) throw new ApiError(404, 'الرحلة غير موجودة');
 	if (trip.driverId !== currentDriverId) throw new ApiError(403, 'غير مسموح لك بإنهاء هذه الرحلة');
 	if (trip.status === 'COMPLETED') return res.status(200).json({ success: true, message: 'الرحلة انتهت بالفعل' });
-	if (!['BOOKED', 'STARTED'].includes(trip.status)) throw new ApiError(400, 'لا يمكن إنهاء الرحلة في حالتها الحالية');
+	if (trip.status === 'BOOKED') throw new ApiError(400, 'لا يمكن إنهاء الرحلة قبل بدء الرحلة');
+	if (trip.status !== 'STARTED') throw new ApiError(400, 'لا يمكن إنهاء الرحلة في حالتها الحالية');
 
 	const completedAt = new Date();
 	const forceCash = req.body?.resolution === 'CASH';
@@ -246,7 +241,7 @@ export const endTrip = catchAsync(async (req, res) => {
 		// physically instead, no wallet transfer, trip still completes.
 		await prisma.$transaction(async tx => {
 			const updated = await tx.trip.updateMany({
-				where: { id: tripId, status: { in: ['BOOKED', 'STARTED'] } },
+				where: { id: tripId, status: 'STARTED' },
 				data: { status: 'COMPLETED', completedAt, paymentMethod: 'CASH' },
 			});
 			if (updated.count !== 1) throw new ApiError(409, 'الرحلة دي خلصت أو اتغيرت حالتها بالفعل');
@@ -272,7 +267,7 @@ export const endTrip = catchAsync(async (req, res) => {
 				});
 			}
 			const updated = await tx.trip.updateMany({
-				where: { id: tripId, status: { in: ['BOOKED', 'STARTED'] } },
+				where: { id: tripId, status: 'STARTED' },
 				data: { status: 'COMPLETED', completedAt },
 			});
 			if (updated.count !== 1) throw new ApiError(409, 'الرحلة دي خلصت أو اتغيرت حالتها بالفعل');
@@ -281,7 +276,7 @@ export const endTrip = catchAsync(async (req, res) => {
 	} else {
 		await prisma.$transaction(async tx => {
 			const updated = await tx.trip.updateMany({
-				where: { id: tripId, status: { in: ['BOOKED', 'STARTED'] } },
+				where: { id: tripId, status: 'STARTED' },
 				data: { status: 'COMPLETED', completedAt },
 			});
 			if (updated.count !== 1) throw new ApiError(409, 'الرحلة دي خلصت أو اتغيرت حالتها بالفعل');
@@ -297,6 +292,7 @@ export const endTrip = catchAsync(async (req, res) => {
 
 	await sendNotification({ userId: trip.clientId, title: 'انتهت الرحلة', body: 'أنهى السائق الرحلة.', type: 'TRIP_STATUS', data: { tripId, status: 'COMPLETED' } });
 	emitToUser(trip.clientId, 'trip:status', { tripId, status: 'COMPLETED' });
+	emitToUser(trip.driverId, 'trip:status', { tripId, status: 'COMPLETED' });
 
 	const completedTrips = await prisma.trip.count({ where: { clientId: trip.clientId, status: 'COMPLETED' } });
 	const client = await prisma.user.findUnique({ where: { id: trip.clientId } });
@@ -311,7 +307,18 @@ export const getActiveTrip = catchAsync(async (req, res) => {
 	const trip = await prisma.trip.findFirst({
 		where: { driverId: driverId(req), status: { in: ['BOOKED', 'STARTED'] } },
 		orderBy: { createdAt: 'desc' },
-		include: { client: { select: { id: true, name: true, phone: true, avatar: true, avgRating: true } } },
+		include: {
+			client: {
+				select: {
+					id: true,
+					name: true,
+					phone: true,
+					avatar: true,
+					avgRating: true,
+					car: { select: { model: true, plateNumber: true, picture: true } },
+				},
+			},
+		},
 	});
 	res.status(200).json({ success: true, data: trip });
 });

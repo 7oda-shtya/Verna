@@ -19,10 +19,14 @@ export const getNotifications = catchAsync(async (req, res) => {
     prisma.notification.count({ where: { userId } }),
   ]);
 
+  const serializedNotifications = notifications.map(notification => ({
+    ...notification,
+    data: notification.data ?? {},
+  }));
   res.status(200).json({
     success: true,
     data: {
-      notifications,
+      notifications: serializedNotifications,
       pagination: {
         total,
         limit: limitNum,
@@ -54,7 +58,7 @@ export const markNotificationAsRead = catchAsync(async (req, res) => {
     data: { read: true },
   });
 
-  res.status(200).json({ success: true, data: updated });
+  res.status(200).json({ success: true, data: { ...updated, data: updated.data ?? {} } });
 });
 
 export const markAllNotificationsAsRead = catchAsync(async (req, res) => {

@@ -2,6 +2,12 @@ import { Server } from 'socket.io';
 import jwt from 'jsonwebtoken';
 import { prisma } from '../db.js';
 import { sendNotification } from '../services/notification.service.js';
+import {
+  clearTerminalTripLocationSnapshots,
+  clearTripLocationSnapshot,
+  getTripLocationSnapshot,
+  storeTripLocationSnapshot,
+} from './tripLocationSnapshots.js';
 
 const ACTIVE_TRIP_STATUSES = ['BOOKED', 'STARTED'];
 const LOCATION_SHARING_OFFER_STATUSES = ['PENDING', 'ACCEPTED'];
@@ -42,6 +48,9 @@ export function emitToOnlineDrivers(event, payload) {
 // events like a new offer, which happen while the trip is still PENDING (before trip:join applies).
 export function emitToUser(userId, event, payload) {
   if (!userId) return;
+  if (event === 'trip:status' && ['COMPLETED', 'CANCELLED', 'CANCELLED_BY_DRIVER', 'CANCELLED_BY_CLIENT'].includes(payload?.status)) {
+    clearTripLocationSnapshot(payload.tripId);
+  }
   ioInstance?.to(`user:${userId}`).emit(event, payload);
 }
 
@@ -71,6 +80,21 @@ async function getTripForParticipant(tripId, userId) {
       ],
     },
     select: { id: true, clientId: true, driverId: true, status: true },
+  });
+}
+
+async function getUnreadChatCountForUser(userId) {
+  const trips = await prisma.trip.findMany({
+    where: { OR: [{ clientId: userId }, { driverId: userId }] },
+    select: { id: true },
+  });
+  if (!trips.length) return 0;
+  return prisma.message.count({
+    where: {
+      tripId: { in: trips.map(trip => trip.id) },
+      senderId: { not: userId },
+      readAt: null,
+    },
   });
 }
 
@@ -108,6 +132,11 @@ export function initializeSocket(httpServer) {
   });
 
   ioInstance = io;
+  const locationCleanupTimer = setInterval(() => {
+    clearTerminalTripLocationSnapshots(prisma)
+      .catch(error => console.error('Failed to clear completed trip location snapshots:', error.message));
+  }, 60 * 1000);
+  locationCleanupTimer.unref?.();
 
   io.on('connection', socket => {
     socket.join(`user:${socket.data.userId}`);
@@ -187,6 +216,15 @@ export function initializeSocket(httpServer) {
         const trip = await getTripForParticipant(tripId, socket.data.userId);
         if (!trip) throw new Error('Active trip not found or access denied');
         await socket.join(`trip:${trip.id}`);
+        const otherPartyId = trip.clientId === socket.data.userId ? trip.driverId : trip.clientId;
+        const location = otherPartyId
+          ? getTripLocationSnapshot(trip.id, otherPartyId)
+          : null;
+        const snapshot = location ? { tripId: trip.id, userId: otherPartyId, ...location } : null;
+        if (location) {
+          socket.emit('location:update', snapshot);
+        }
+        socket.emit('lastLocationByTrip', { tripId: trip.id, location: snapshot });
         acknowledge?.({ success: true });
       } catch (error) {
         acknowledge?.({ success: false, message: error.message });
@@ -207,15 +245,45 @@ export function initializeSocket(httpServer) {
         if (!trip) throw new Error('Active trip not found or access denied');
         const room = `trip:${trip.id}`;
         await socket.join(room);
-        socket.to(room).emit('location:update', {
-          tripId,
+        const timestamp = new Date().toISOString();
+        const storedLocation = storeTripLocationSnapshot(trip.id, socket.data.userId, {
           lat,
           lng,
-          userId: socket.data.userId,
           role: socket.data.role,
-          timestamp: new Date().toISOString(),
+          timestamp,
         });
+        const location = { tripId: trip.id, userId: socket.data.userId, ...storedLocation };
+        socket.to(room).emit('location:update', location);
+        socket.to(room).emit('lastLocationByTrip', { tripId: trip.id, location });
         acknowledge?.({ success: true });
+      } catch (error) {
+        acknowledge?.({ success: false, message: error.message });
+      }
+    });
+
+    socket.on('trip:heartbeat', async (payload, acknowledge) => {
+      try {
+        const { tripId, lat, lng } = payload || {};
+        const trip = await getTripForParticipant(tripId, socket.data.userId);
+        if (!trip) throw new Error('Active trip not found or access denied');
+        let location = getTripLocationSnapshot(trip.id, socket.data.userId);
+        if (Number.isFinite(lat) && Number.isFinite(lng)) {
+          const timestamp = new Date().toISOString();
+          const storedLocation = storeTripLocationSnapshot(trip.id, socket.data.userId, {
+            lat,
+            lng,
+            role: socket.data.role,
+            timestamp,
+          });
+          location = { tripId: trip.id, userId: socket.data.userId, ...storedLocation };
+          socket.to(`trip:${trip.id}`).emit('location:update', location);
+          socket.to(`trip:${trip.id}`).emit('lastLocationByTrip', { tripId: trip.id, location });
+        }
+        const responseLocation = location
+          ? { tripId: trip.id, userId: socket.data.userId, ...location }
+          : null;
+        socket.emit('lastLocationByTrip', { tripId: trip.id, location: responseLocation });
+        acknowledge?.({ success: true, data: { location: responseLocation } });
       } catch (error) {
         acknowledge?.({ success: false, message: error.message });
       }
@@ -237,6 +305,8 @@ export function initializeSocket(httpServer) {
         io.to(room).emit('chat:message', message);
         const recipientId = trip.clientId === socket.data.userId ? trip.driverId : trip.clientId;
         if (recipientId) {
+          const unreadCount = await getUnreadChatCountForUser(recipientId);
+          io.to(`user:${recipientId}`).emit('chat:unread', { tripId, unreadCount });
           await sendNotification({
             userId: recipientId,
             title: `رسالة جديدة من ${message.sender.name}`,
@@ -246,6 +316,26 @@ export function initializeSocket(httpServer) {
           });
         }
         acknowledge?.({ success: true, data: message });
+      } catch (error) {
+        acknowledge?.({ success: false, message: error.message });
+      }
+    });
+
+    socket.on('chat:read', async (payload, acknowledge) => {
+      try {
+        const { tripId } = payload || {};
+        const trip = await getTripForParticipant(tripId, socket.data.userId);
+        if (!trip) throw new Error('Active trip not found or access denied');
+        const readAt = new Date();
+        const updated = await prisma.message.updateMany({
+          where: { tripId, senderId: { not: socket.data.userId }, readAt: null },
+          data: { readAt },
+        });
+        const event = { tripId, userId: socket.data.userId, readAt, updatedCount: updated.count };
+        io.to(`trip:${trip.id}`).emit('chat:read', event);
+        const unreadCount = await getUnreadChatCountForUser(socket.data.userId);
+        io.to(`user:${socket.data.userId}`).emit('chat:unread', { unreadCount });
+        acknowledge?.({ success: true, data: event });
       } catch (error) {
         acknowledge?.({ success: false, message: error.message });
       }

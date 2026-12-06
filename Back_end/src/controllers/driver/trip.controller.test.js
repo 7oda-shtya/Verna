@@ -3,6 +3,7 @@ import { jest } from '@jest/globals';
 const prisma = {
 	trip: {
 		findUnique: jest.fn(),
+		findFirst: jest.fn(),
 		updateMany: jest.fn(),
 		count: jest.fn(),
 	},
@@ -26,7 +27,7 @@ jest.unstable_mockModule('../../services/tripLifecycle.service.js', () => ({ cle
 jest.unstable_mockModule('../../services/driverCapacity.js', () => ({ getDriverSeatCapacity: jest.fn() }));
 jest.unstable_mockModule('../../services/tripDeadlines.js', () => ({ computeExpiresAt: jest.fn() }));
 
-const { startTrip, endTrip } = await import('./trip.controller.js');
+const { startTrip, endTrip, getActiveTrip } = await import('./trip.controller.js');
 
 const response = () => {
 	let resolve;
@@ -91,8 +92,9 @@ describe('driver trip status events', () => {
 			price: 100,
 		};
 		prisma.trip.findUnique.mockResolvedValue(trip);
+		const updateTrip = jest.fn().mockResolvedValue({ count: 1 });
 		prisma.$transaction.mockImplementation(async callback => callback({
-			trip: { updateMany: jest.fn().mockResolvedValue({ count: 1 }) },
+			trip: { updateMany: updateTrip },
 		}));
 		prisma.trip.count.mockResolvedValue(1);
 		prisma.user.findUnique.mockResolvedValue({});
@@ -101,6 +103,10 @@ describe('driver trip status events', () => {
 		endTrip({ params: { tripId: trip.id }, user: { id: trip.driverId }, body: {} }, res, next);
 		await done;
 
+		expect(updateTrip).toHaveBeenCalledWith({
+			where: { id: trip.id, status: 'STARTED' },
+			data: expect.objectContaining({ status: 'COMPLETED' }),
+		});
 		expect(sendNotification).toHaveBeenCalledWith(expect.objectContaining({
 			userId: trip.clientId,
 			data: { tripId: trip.id, status: 'COMPLETED' },
@@ -109,5 +115,47 @@ describe('driver trip status events', () => {
 			tripId: trip.id,
 			status: 'COMPLETED',
 		});
+		expect(emitToUser).toHaveBeenCalledWith(trip.driverId, 'trip:status', {
+			tripId: trip.id,
+			status: 'COMPLETED',
+		});
+	});
+
+	test('rejects ending a booked trip before it has started', async () => {
+		const trip = { id: 'trip-booked', clientId: 'client-1', driverId: 'driver-1', status: 'BOOKED' };
+		prisma.trip.findUnique.mockResolvedValue(trip);
+		const { res, next } = response();
+		const error = new Promise(resolve => next.mockImplementation(resolve));
+
+		endTrip({ params: { tripId: trip.id }, user: { id: trip.driverId }, body: {} }, res, next);
+		const caught = await error;
+
+		expect(caught.statusCode).toBe(400);
+		expect(caught.message).toBe('لا يمكن إنهاء الرحلة قبل بدء الرحلة');
+		expect(prisma.$transaction).not.toHaveBeenCalled();
+		expect(sendNotification).not.toHaveBeenCalled();
+	});
+
+	test('includes the client car in the active-trip query', async () => {
+		prisma.trip.findFirst.mockResolvedValue(null);
+		const { res, next, done } = response();
+
+		getActiveTrip({ user: { id: 'driver-1' } }, res, next);
+		await done;
+
+		expect(prisma.trip.findFirst).toHaveBeenCalledWith(expect.objectContaining({
+			include: {
+				client: {
+					select: expect.objectContaining({
+						id: true,
+						name: true,
+						phone: true,
+						avatar: true,
+						avgRating: true,
+						car: { select: { model: true, plateNumber: true, picture: true } },
+					}),
+				},
+			},
+		}));
 	});
 });
