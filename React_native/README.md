@@ -25,6 +25,12 @@ In the output, you'll find options to open the app in a
 
 You can start developing by editing the files inside the **app** directory. This project uses [file-based routing](https://docs.expo.dev/router/introduction).
 
+## Conventions
+
+SafeAreaView / useSafeAreaInsets / SafeAreaProvider are ALWAYS imported from 'react-native-safe-area-context'. Use SafeAreaView from that package with explicit edges (e.g. edges={['top','bottom']}) on every full screen; screens inside the tab navigator must also add the tab bar space (useTabBarSpace).
+
+The app uses real RTL: use `row` for reading-order layouts, never `row-reverse` / `flex-row-reverse`, and use logical `start` / `end` and `marginStart` / `marginEnd` / `paddingStart` / `paddingEnd` instead of physical-side layout props. Keep LTR direction only for OTP boxes, phone digits, and numeric inputs.
+
 ## Get a fresh project
 
 When you're ready, run:
@@ -75,10 +81,16 @@ Join our community of developers creating universal apps.
 ## Manual theme, keyboard, trip, chat, and leaderboard regression check
 
 1. Switch through VernaDark, NightRide, DesertMocha, and VernaLight. Check that field backgrounds contrast with their cards and placeholder text is readable.
-2. Open each client and driver form and focus fields near the bottom of the screen. Confirm the focused field and primary action stay above the keyboard, including the floating offer card in TripDetails.
+2. Open each long form (sign-up, KYC upload, profile editing, support, password changes, wallet requests, trip booking details, trip rating, login, and password recovery). Focus the first field and scroll down while the keyboard is open. The keyboard must stay open and every field must be reachable above it.
 3. Send a driver offer. Confirm the driver returns to Home with **تم إرسال عرضك**, and that the destination screen fills the display without a half-black background.
 4. Accept an offer as the client. Confirm the driver sees the full trip map and both parties' markers instead of a blank gray screen.
 5. Try to end a booked trip as the driver and confirm it is rejected. Start and then end it; confirm both parties reach TripRating from the app and from a tapped completion notification.
 6. Keep both phones stationary during an active trip. Confirm each party sees the other party's labeled marker; check the back and map-layer controls do not overlap the status bar.
 7. Send and receive chat messages. Confirm the Chats tab shows the conversation and unread badge, and that tapping a chat notification or a Notifications-list item opens the matching trip chat.
 8. Check the client and driver leaderboards. Confirm names, @usernames, trip counts, and the current user's rank display correctly.
+
+## Manual map and RTL regression check
+
+1. Open Suggest Place. Confirm the map loads, tapping moves the pin, dragging the pin updates its location, and the back/layers controls stay level above the status bar.
+2. Open Request Trip, choose a start point, close and reopen the app, and confirm the draft restores without a gray map. Verify the back and layers controls are the same size and share a top row.
+3. Check Driver Home, client Home, Request Trip, Trip Tracking, Chats, Notifications, and Profile in both light and dark themes. Confirm headers, icons, labels, and actions follow the same reading-start alignment in RTL.

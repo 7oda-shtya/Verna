@@ -10,7 +10,7 @@ export default function KeyboardScreen({
 	contentContainerStyle,
 	bottomOffset = 24,
 	keyboardShouldPersistTaps = 'handled',
-	keyboardDismissMode = 'on-drag',
+	keyboardDismissMode = 'none',
 	...scrollViewProps
 }) {
 	const insets = useSafeAreaInsets();

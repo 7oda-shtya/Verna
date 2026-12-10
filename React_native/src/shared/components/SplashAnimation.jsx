@@ -228,7 +228,7 @@ const SplashAnimation = ({ ready, onFinished }) => {
                 {
                   position: 'absolute',
                   bottom: 0,
-                  left: 0,
+                  start: 0,
                   width: ROAD_W,
                   overflow: 'hidden',
                 },
@@ -237,7 +237,7 @@ const SplashAnimation = ({ ready, onFinished }) => {
               <Animated.Image
                 source={ROAD}
                 resizeMode="contain"
-                style={{ position: 'absolute', bottom: 0, left: 0, width: ROAD_W, height: ROAD_H }}
+                style={{ position: 'absolute', bottom: 0, start: 0, width: ROAD_W, height: ROAD_H }}
               />
             </Animated.View>
           </Animated.View>

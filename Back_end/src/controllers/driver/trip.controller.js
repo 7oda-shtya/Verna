@@ -8,6 +8,7 @@ import { issueCoupon } from '../../services/coupon.service.js';
 import { computeExpiresAt } from '../../services/tripDeadlines.js';
 import { clearTripTimers, scheduleTripTimers } from '../../services/tripLifecycle.service.js';
 import { getDriverSeatCapacity } from '../../services/driverCapacity.js';
+import { validateTripPrice } from '../../utils/tripValidation.js';
 
 const rideFeedPayload = trip => ({
 	id: trip.id,
@@ -29,7 +30,7 @@ const driverId = (req) => req.user.id;
 export const makeOffer = catchAsync(async (req, res) => {
 	const { tripId } = req.params;
 	const { price, timeToReach, startTime, note } = req.body;
-	if (!Number.isInteger(price) || price <= 0) throw new ApiError(400, 'السعر لازم يكون رقم صحيح أكبر من صفر');
+	validateTripPrice(price);
 
 	const trip = await prisma.trip.findUnique({ where: { id: tripId } });
 	if (!trip) throw new ApiError(404, 'الرحلة مش موجودة');
@@ -125,14 +126,23 @@ export const getTrips = catchAsync(async (req, res) => {
 		return res.status(200).json({ success: true, data: [] });
 	}
 
-	const trips = await prisma.trip.findMany({
-		where: {
+	const where = {
 			status: 'PENDING',
 			ridersCount: { lte: availableSeats },
-			offers: { none: { driverId: driverId(req) } }
-		},
-		orderBy: { scheduledTime: 'asc' },
-	});
+			offers: { none: { driverId: driverId(req), status: { in: ['PENDING', 'ACCEPTED'] } } },
+			OR: [{ cancelledByDriverId: null }, { cancelledByDriverId: { not: driverId(req) } }],
+	};
+	const [asapTrips, scheduledTrips] = await Promise.all([
+		prisma.trip.findMany({
+			where: { ...where, scheduledTime: null },
+			orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+		}),
+		prisma.trip.findMany({
+			where: { ...where, scheduledTime: { not: null } },
+			orderBy: [{ scheduledTime: 'asc' }, { id: 'asc' }],
+		}),
+	]);
+	const trips = [...asapTrips, ...scheduledTrips];
 	res.status(200).json({ success: true, data: trips });
 })
 
@@ -159,6 +169,7 @@ export const cancelOffer = catchAsync(async (req, res) => {
 		where: { id: offerId },
 		data: { status: 'CANCELLED' }
 	});
+	emitToUser(offer.trip.clientId, 'offer:updated', { tripId: offer.tripId, offerId, status: 'CANCELLED' });
 	res.status(200).json({ success: true });
 })
 
@@ -216,7 +227,7 @@ export const cancelBookedTrip = catchAsync(async (req, res) => {
 	await recalculateUserReputation(currentDriverId, cancelledAt);
 	await sendNotification({ userId: trip.clientId, title: 'تم إلغاء الرحلة', body: 'ألغى السائق الرحلة وستعود طلبات العروض.', type: 'TRIP_STATUS', data: { tripId, status: 'CANCELLED_BY_DRIVER' } });
 	emitToUser(trip.clientId, 'trip:status', { tripId, status: 'CANCELLED_BY_DRIVER' });
-	emitToOnlineDrivers('ride:new', rideFeedPayload(updatedTrip));
+	emitToOnlineDrivers('ride:new', rideFeedPayload(updatedTrip), currentDriverId);
 	res.status(200).json({ success: true, data: updatedTrip });
 });
 
@@ -324,12 +335,21 @@ export const getActiveTrip = catchAsync(async (req, res) => {
 });
 
 export const getDriverHistory = catchAsync(async (req, res) => {
-	const trips = await prisma.trip.findMany({
+	const limit = 20;
+	const cursor = req.query.cursor;
+	if (cursor && !await prisma.trip.findFirst({ where: { id: cursor, driverId: driverId(req), status: 'COMPLETED' }, select: { id: true } })) {
+		throw new ApiError(400, 'مؤشر الصفحة غير صالح');
+	}
+	const records = await prisma.trip.findMany({
 		where: { driverId: driverId(req), status: 'COMPLETED' },
-		orderBy: { completedAt: 'desc' },
+		orderBy: [{ completedAt: 'desc' }, { id: 'desc' }],
+		take: limit + 1,
+		...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
 		include: { client: { select: { id: true, name: true, avatar: true, avgRating: true } } },
 	});
-	res.status(200).json({ success: true, data: trips });
+	const hasMore = records.length > limit;
+	const trips = records.slice(0, limit);
+	res.status(200).json({ success: true, data: trips, nextCursor: hasMore ? trips[trips.length - 1].id : null });
 });
 
 const startOfDay = date => new Date(date.getFullYear(), date.getMonth(), date.getDate());

@@ -10,6 +10,7 @@ export const SCHEDULED_TRIP_MIN_LEAD_MS = 45 * MINUTE_MS * TRIP_TIMING_SCALE;
 export const SCHEDULED_TRIP_MAX_LEAD_MS = 12 * HOUR_MS * TRIP_TIMING_SCALE;
 export const SCHEDULED_TRIP_WARNING_LEAD_MS = 30 * MINUTE_MS * TRIP_TIMING_SCALE;
 export const BOOKED_TRIP_GRACE_MS = 20 * MINUTE_MS * TRIP_TIMING_SCALE;
+export const BOOKED_ASAP_NO_START_MS = 45 * MINUTE_MS * TRIP_TIMING_SCALE;
 export const BOOKED_TRIP_REMINDER_LEADS_MS = [30, 10].map(minutes => minutes * MINUTE_MS * TRIP_TIMING_SCALE);
 const SCHEDULED_TIME_TOLERANCE_MS = MINUTE_MS;
 
@@ -18,8 +19,9 @@ export function computeExpiresAt({ status, scheduledTime, baseTime, now = new Da
 		if (scheduledTime != null) return new Date(scheduledTime);
 		return new Date(new Date(baseTime ?? now).getTime() + ASAP_TRIP_EXPIRY_MS);
 	}
-	if (status === 'BOOKED' && scheduledTime != null) {
-		return new Date(new Date(scheduledTime).getTime() + BOOKED_TRIP_GRACE_MS);
+	if (status === 'BOOKED') {
+		if (scheduledTime != null) return new Date(new Date(scheduledTime).getTime() + BOOKED_TRIP_GRACE_MS);
+		return new Date(new Date(baseTime ?? now).getTime() + BOOKED_ASAP_NO_START_MS);
 	}
 	return null;
 }

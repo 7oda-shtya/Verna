@@ -88,7 +88,7 @@ export default function DriverProfile({ navigation }: any) {
             <Pressable
               onPress={() => navigation.navigate('DriverEditProfile')}
               hitSlop={8}
-              style={{ position: 'absolute', bottom: 0, right: 0, width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surfaceElevated, borderColor: colors.border, borderWidth: theme.borderWidths.subtle }}
+              style={{ position: 'absolute', bottom: 0, end: 0, width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surfaceElevated, borderColor: colors.border, borderWidth: theme.borderWidths.subtle }}
             >
               <Ionicons name='pencil' size={14} color={colors.warning} />
             </Pressable>
@@ -97,7 +97,7 @@ export default function DriverProfile({ navigation }: any) {
           {user.phone ? <Text style={{ color: colors.textSecondary, writingDirection: 'ltr' }}>{user.phone}</Text> : null}
 
           <Pressable onPress={() => setReputationDetailsVisible(true)} style={{ width: '100%', gap: 8, paddingTop: 12, marginTop: 4, borderTopColor: colors.divider, borderTopWidth: theme.borderWidths.subtle }}>
-            <View style={{ flexDirection: 'row-reverse', justifyContent: 'space-between', alignItems: 'center' }}>
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
               <Text style={{ color: colors[reputation.colorKey], fontWeight: '800' }}>{reputation.label}</Text>
               <Text style={{ color: colors[reputation.colorKey], fontWeight: '800' }}>{reputation.score}%</Text>
             </View>
@@ -108,14 +108,14 @@ export default function DriverProfile({ navigation }: any) {
         </View>
 
         <View style={{ padding: 16, gap: 12, borderRadius: 18, backgroundColor: colors.surface, borderColor: colors.border, borderWidth: theme.borderWidths.subtle }}>
-          <View style={{ flexDirection: 'row-reverse', justifyContent: 'space-between', alignItems: 'center' }}>
+          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
             <Text style={{ ...theme.typography.subtitle, color: colors.textPrimary }}>بيانات السيارة</Text>
-            <Pressable onPress={() => navigation.navigate('KycUpload')} style={{ flexDirection: 'row-reverse', alignItems: 'center', gap: 4 }}>
+            <Pressable onPress={() => navigation.navigate('KycUpload')} style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
               <Text style={{ color: colors.primary, fontWeight: '700', fontSize: 13 }}>تعديل المستندات</Text>
               <Ionicons name='chevron-back' size={14} color={colors.primary} />
             </Pressable>
           </View>
-          <View style={{ flexDirection: 'row-reverse', alignItems: 'center', gap: 12 }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
             <Image
               source={user.car?.picture ? { uri: user.car.picture } : require('../../../assets/images/user-icon.png')}
               style={{ width: 56, height: 56, borderRadius: 12, backgroundColor: colors.surfaceElevated }}
@@ -136,7 +136,7 @@ export default function DriverProfile({ navigation }: any) {
               {/* Fixed: the "اليوم/الأسبوع — رقمي" (digital payment) boxes weren't meaningful
                   to drivers day-to-day and were replaced with a single "أرباح الشهر" total,
                   backed by the new `monthly` field the earnings endpoint now returns. */}
-              <View style={{ flexDirection: 'row-reverse', gap: 10 }}>
+              <View style={{ flexDirection: 'row', gap: 10 }}>
                 <View style={{ flex: 1, backgroundColor: colors.surfaceElevated, borderRadius: 14, padding: 12 }}>
                   <Text style={{ color: colors.textSecondary, fontSize: 11, textAlign: 'right' }}>اليوم</Text>
                   <Text style={{ color: colors.textPrimary, fontWeight: '800', textAlign: 'right', marginTop: 3 }}>{(earnings.daily?.cash ?? 0) + (earnings.daily?.digital ?? 0)} ج.م</Text>
@@ -150,7 +150,7 @@ export default function DriverProfile({ navigation }: any) {
                 <Text style={{ color: colors.textSecondary, fontSize: 11, textAlign: 'right' }}>أرباح الشهر</Text>
                 <Text style={{ color: colors.textPrimary, fontWeight: '800', textAlign: 'right', marginTop: 3 }}>{(earnings.monthly?.cash ?? 0) + (earnings.monthly?.digital ?? 0)} ج.م</Text>
               </View>
-              <Pressable onPress={() => navigation.navigate('WalletRequests')} style={{ flexDirection: 'row-reverse', justifyContent: 'space-between', alignItems: 'center', backgroundColor: colors.primaryMuted, borderRadius: 14, padding: 12 }}>
+              <Pressable onPress={() => navigation.navigate('WalletRequests')} style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', backgroundColor: colors.primaryMuted, borderRadius: 14, padding: 12 }}>
                 <Text style={{ color: colors.primary, fontWeight: '800' }}>رصيد المحفظة: {earnings.digitalWalletBalance ?? 0} ج.م</Text>
                 <Ionicons name='chevron-back' size={16} color={colors.primary} />
               </Pressable>
@@ -159,13 +159,13 @@ export default function DriverProfile({ navigation }: any) {
         </View>
 
         <View style={{ padding: 16, gap: 10, borderRadius: 18, backgroundColor: colors.surface, borderColor: colors.border, borderWidth: theme.borderWidths.subtle }}>
-          <View style={{ flexDirection: 'row-reverse', justifyContent: 'space-between', alignItems: 'center' }}>
+          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
             <Text style={{ ...theme.typography.subtitle, color: colors.textPrimary, textAlign: 'right' }}>آخر الرحلات</Text>
             {/* Fixed: this used to dump the full history inline (up to 10 trips) with no way
                 to see the rest. Now it's capped at 3 with a link to the new dedicated
                 DriverTripHistory screen (filters + sorting) for everything else. */}
             {history.length > HISTORY_PREVIEW_COUNT ? (
-              <Pressable onPress={() => navigation.navigate('DriverTripHistory')} style={{ flexDirection: 'row-reverse', alignItems: 'center', gap: 4 }}>
+              <Pressable onPress={() => navigation.navigate('DriverTripHistory')} style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
                 <Text style={{ color: colors.primary, fontWeight: '700', fontSize: 13 }}>عرض الكل</Text>
                 <Ionicons name='chevron-back' size={14} color={colors.primary} />
               </Pressable>
@@ -174,7 +174,7 @@ export default function DriverProfile({ navigation }: any) {
           {loading ? <ActivityIndicator color={colors.primary} /> : !history.length ? (
             <Text style={{ color: colors.textSecondary, textAlign: 'center', paddingVertical: 12 }}>لا توجد رحلات مكتملة بعد.</Text>
           ) : history.slice(0, HISTORY_PREVIEW_COUNT).map((trip: any) => (
-            <View key={trip.id} style={{ flexDirection: 'row-reverse', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 10, borderTopColor: colors.divider, borderTopWidth: theme.borderWidths.subtle }}>
+            <View key={trip.id} style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 10, borderTopColor: colors.divider, borderTopWidth: theme.borderWidths.subtle }}>
               <View style={{ flex: 1 }}>
                 <Text style={{ color: colors.textPrimary, fontWeight: '700', textAlign: 'right' }}>{trip.client?.name || 'عميل'}</Text>
                 <Text style={{ color: colors.textSecondary, fontSize: 12, textAlign: 'right', marginTop: 2 }}>{formatDate(trip.completedAt)}</Text>

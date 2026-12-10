@@ -7,7 +7,7 @@ export const getMyOffersRequest = () => client.get('/driver/offers');
 
 export const toggleDriverStatusRequest = isOnline => client.patch('/driver/auth/status', { isOnline });
 
-export const getDriverHistoryRequest = () => client.get('/driver/trips/history');
+export const getDriverHistoryRequest = cursor => client.get('/driver/trips/history', { params: cursor ? { cursor } : {} });
 
 export const getDriverEarningsRequest = () => client.get('/driver/earnings');
 

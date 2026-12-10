@@ -195,7 +195,7 @@ const EditProfile = ({ navigation }) => {
 	}
 
 	return (
-		<SafeAreaView className='flex-1' style={{ backgroundColor: colors.background }} dir='rtl'>
+		<SafeAreaView edges={['top', 'bottom', 'left', 'right']} className='flex-1' style={{ backgroundColor: colors.background }} dir='rtl'>
 			<View className='flex-row items-center justify-between px-4 pt-2 pb-3' style={{ borderBottomColor: colors.divider, borderBottomWidth: theme.borderWidths.subtle }}>
 				<Pressable
 					onPress={handleSave}

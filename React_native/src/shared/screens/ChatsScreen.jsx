@@ -1,5 +1,6 @@
 import React, { useCallback } from 'react';
 import { ActivityIndicator, FlatList, Image, Pressable, Text, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect } from '@react-navigation/native';
 import { useDispatch, useSelector } from 'react-redux';
@@ -44,9 +45,11 @@ export default function ChatsScreen({ navigation }) {
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.background }}>
-      <View style={{ paddingHorizontal: 20, paddingTop: 22, paddingBottom: 14 }}>
-        <Text style={{ ...theme.typography.title, color: colors.textPrimary, textAlign: 'right' }}>المحادثات</Text>
-      </View>
+      <SafeAreaView edges={['top']}>
+        <View style={{ paddingHorizontal: 20, paddingBottom: 14 }}>
+          <Text style={{ ...theme.typography.title, color: colors.textPrimary, textAlign: 'right' }}>المحادثات</Text>
+        </View>
+      </SafeAreaView>
       {loadingChats && chats.length === 0 ? (
         <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
           <ActivityIndicator size='large' color={colors.primary} />
@@ -79,7 +82,7 @@ export default function ChatsScreen({ navigation }) {
                 onPress={() => openChat(item)}
                 accessibilityRole='button'
                 accessibilityLabel={`محادثة ${otherParty.name || 'الرحلة'}`}
-                style={{ ...theme.components.card, padding: 14, flexDirection: 'row-reverse', alignItems: 'center', gap: 12 }}>
+                style={{ ...theme.components.card, padding: 14, flexDirection: 'row', alignItems: 'center', gap: 12 }}>
                 {otherParty.avatar ? (
                   <Image source={{ uri: otherParty.avatar }} style={{ width: 48, height: 48, borderRadius: 24, backgroundColor: colors.surfaceElevated }} />
                 ) : (
@@ -88,7 +91,7 @@ export default function ChatsScreen({ navigation }) {
                   </View>
                 )}
                 <View style={{ flex: 1, alignItems: 'flex-end', gap: 5 }}>
-                  <View style={{ width: '100%', flexDirection: 'row-reverse', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <View style={{ width: '100%', flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
                     <Text numberOfLines={1} style={{ ...theme.typography.subtitle, color: colors.textPrimary, flex: 1, textAlign: 'right' }}>
                       {otherParty.name || 'مستخدم الرحلة'}
                     </Text>
@@ -96,7 +99,7 @@ export default function ChatsScreen({ navigation }) {
                       {formatMessageTime(latestMessage?.createdAt)}
                     </Text>
                   </View>
-                  <View style={{ width: '100%', flexDirection: 'row-reverse', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+                  <View style={{ width: '100%', flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
                     <Text numberOfLines={1} style={{ ...theme.typography.caption, color: colors.textSecondary, flex: 1, textAlign: 'right' }}>
                       {latestMessage?.content || getTripStatusLabel(item.tripStatus)}
                     </Text>

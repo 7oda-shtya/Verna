@@ -1,22 +1,37 @@
 import React, { useEffect, useRef, useState } from 'react'
-import { ActivityIndicator, Keyboard, Pressable, SafeAreaView, Text, View } from 'react-native'
+import { ActivityIndicator, Keyboard, Pressable, Text, View } from 'react-native'
 import * as Location from 'expo-location'
 import { Camera, Map as MapLibreMap, ViewAnnotation } from '@maplibre/maplibre-react-native'
 import { Ionicons } from '@expo/vector-icons'
+import BackIcon from '../../shared/components/BackIcon'
 import { useNavigation } from '@react-navigation/native'
+import { buildMapStyle, TILE_STYLES } from '../components/map/mapStyle'
+import MapErrorFallback from '../components/map/MapErrorFallback'
+import MapStyleModal from '../components/map/MapStyleModal'
+import { isValidCoordinate } from '../components/map/mapUtils'
 import { useTheme } from '../../theme/useTheme'
 import { suggestLocationRequest } from '../../api/places.api'
 import AppTextField from '../../shared/components/AppTextField'
 import KeyboardStickyCard from '../../shared/components/KeyboardStickyCard'
+import MapControlButton from '../../shared/components/MapControlButton'
+import useMapControlsTop from '../../shared/hooks/useMapControlsTop'
 
 const DEFAULT_LOCATION = { lat: 30.0444, lng: 31.2357 }
+const SUGGEST_PLACE_MAP_STYLES = Object.fromEntries(
+  Object.entries(TILE_STYLES).map(([key, style]) => [key, JSON.stringify(buildMapStyle(style.url))]),
+)
 
 const SuggestPlaceScreen = () => {
   const navigation = useNavigation()
   const { theme } = useTheme()
   const { colors } = theme
+  const mapControlsTop = useMapControlsTop()
   const cameraRef = useRef(null)
   const [pin, setPin] = useState(DEFAULT_LOCATION)
+  const [mapStyle, setMapStyle] = useState('standard')
+  const [mapStyleModalVisible, setMapStyleModalVisible] = useState(false)
+  const [mapAttempt, setMapAttempt] = useState(0)
+  const [mapFailed, setMapFailed] = useState(false)
   const [name, setName] = useState('')
   const [error, setError] = useState('')
   const [success, setSuccess] = useState('')
@@ -51,32 +66,81 @@ const SuggestPlaceScreen = () => {
     }
   }
 
-  return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: colors.background }}>
-      <View style={{ flexDirection: 'row-reverse', alignItems: 'center', gap: 10, paddingHorizontal: 16, paddingVertical: 12 }}>
-        <Pressable onPress={() => { Keyboard.dismiss(); navigation.goBack(); }} style={{ width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surfaceElevated }}>
-          <Ionicons name='chevron-forward' size={20} color={colors.textPrimary} />
-        </Pressable>
-        <Text style={{ ...theme.typography.title, color: colors.textPrimary }}>اقترح مكانًا جديدًا</Text>
-      </View>
+  const retryMap = () => {
+    setMapFailed(false)
+    setMapAttempt(attempt => attempt + 1)
+  }
 
+  return (
+    <View style={{ flex: 1, backgroundColor: colors.background }}>
       <View style={{ flex: 1, marginHorizontal: 16, overflow: 'hidden', borderRadius: 20, ...theme.components.card }}>
-        <MapLibreMap style={{ flex: 1 }} onPress={event => setPin({ lat: event.lngLat[1], lng: event.lngLat[0] })}>
-          <Camera ref={cameraRef} initialViewState={{ center: [pin.lng, pin.lat], zoom: 12 }} />
-          <ViewAnnotation
-            id='suggested-place'
-            lngLat={[pin.lng, pin.lat]}
-            draggable
-            onDragEnd={event => setPin({ lat: event.nativeEvent.lngLat[1], lng: event.nativeEvent.lngLat[0] })}
+        {mapFailed ? (
+          <MapErrorFallback onRetry={retryMap} />
+        ) : (
+          <MapLibreMap
+            key={mapAttempt}
+            style={{ flex: 1 }}
+            mapStyle={SUGGEST_PLACE_MAP_STYLES[mapStyle]}
+            onDidFailLoadingMap={() => setMapFailed(true)}
+            onPress={event => {
+              const [lng, lat] = event.nativeEvent?.lngLat || []
+              const coordinate = { lat, lng }
+              if (isValidCoordinate(coordinate)) setPin(coordinate)
+            }}
           >
-            <View style={{ width: 36, height: 36, alignItems: 'center', justifyContent: 'center', borderRadius: 18, backgroundColor: colors.primary, borderWidth: 3, borderColor: colors.onPrimary }}>
-              <Ionicons name='location' size={20} color={colors.onPrimary} />
-            </View>
-          </ViewAnnotation>
-        </MapLibreMap>
-        <View style={{ position: 'absolute', top: 12, left: 12, right: 12, padding: 10, borderRadius: 12, backgroundColor: colors.overlay }}>
+            <Camera ref={cameraRef} initialViewState={{ center: [pin.lng, pin.lat], zoom: 12 }} maxZoom={19} />
+            <ViewAnnotation
+              id='suggested-place'
+              lngLat={[pin.lng, pin.lat]}
+              draggable
+              onDragEnd={event => {
+                const [lng, lat] = event.nativeEvent?.lngLat || []
+                const coordinate = { lat, lng }
+                if (isValidCoordinate(coordinate)) setPin(coordinate)
+              }}
+            >
+              <View style={{ width: 36, height: 36, alignItems: 'center', justifyContent: 'center', borderRadius: 18, backgroundColor: colors.primary, borderWidth: 3, borderColor: colors.onPrimary }}>
+                <Ionicons name='location' size={20} color={colors.onPrimary} />
+              </View>
+            </ViewAnnotation>
+          </MapLibreMap>
+        )}
+        <MapControlButton
+          onPress={() => { Keyboard.dismiss(); navigation.goBack(); }}
+          accessibilityLabel='رجوع'
+          style={{ position: 'absolute', top: mapControlsTop, start: 12 }}
+        >
+          <BackIcon size={20} color={colors.textPrimary} />
+        </MapControlButton>
+        <MapControlButton
+          onPress={() => setMapStyleModalVisible(true)}
+          accessibilityLabel='طبقات الخريطة'
+          style={{ position: 'absolute', top: mapControlsTop, end: 12 }}
+        >
+          <Ionicons name='layers' size={20} color={colors.textPrimary} />
+        </MapControlButton>
+        <View style={{ position: 'absolute', top: mapControlsTop, start: 64, end: 64, height: 44, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 10, borderRadius: 12, backgroundColor: colors.overlay }}>
+          <Text style={{ ...theme.typography.subtitle, color: colors.textPrimary }}>اقترح مكانًا جديدًا</Text>
+        </View>
+        <View style={{ position: 'absolute', top: mapControlsTop + 56, start: 12, end: 12, padding: 10, borderRadius: 12, backgroundColor: colors.overlay }}>
           <Text style={{ color: colors.textPrimary, textAlign: 'right', fontSize: 12 }}>اضغط على الخريطة أو اسحب العلامة لتحديد المكان</Text>
         </View>
+        <MapControlButton
+          onPress={() => cameraRef.current?.easeTo({ center: [pin.lng, pin.lat], zoom: 14, duration: 500 })}
+          accessibilityLabel='إعادة توسيط الخريطة'
+          style={{ position: 'absolute', bottom: 12, start: 12 }}
+        >
+          <Ionicons name='locate' size={20} color={colors.primary} />
+        </MapControlButton>
+        <MapStyleModal
+          currentStyle={mapStyle}
+          isModalVisible={mapStyleModalVisible}
+          onClose={() => setMapStyleModalVisible(false)}
+          onSelect={style => {
+            setMapStyle(style)
+            setMapStyleModalVisible(false)
+          }}
+        />
       </View>
 
       <KeyboardStickyCard style={{ paddingHorizontal: 16, paddingBottom: 12 }} cardStyle={{ padding: 12, gap: 10 }}>
@@ -93,7 +157,7 @@ const SuggestPlaceScreen = () => {
           {submitting ? <ActivityIndicator color={colors.onPrimary} /> : <Text style={{ color: colors.onPrimary, fontWeight: '800' }}>إرسال الاقتراح</Text>}
         </Pressable>
       </KeyboardStickyCard>
-    </SafeAreaView>
+    </View>
   )
 }
 

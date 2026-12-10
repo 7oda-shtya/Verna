@@ -1,9 +1,12 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Linking, Modal, Pressable, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import BackIcon from '../components/BackIcon';
 import { useDispatch, useSelector } from 'react-redux';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import TripRouteMap from '../../client/components/map/TripRouteMap';
+import MapControlButton from '../components/MapControlButton';
+import useMapControlsTop from '../hooks/useMapControlsTop';
 import useTrackParty from '../../client/hooks/useTrackParty';
 import useLiveLocation from '../../client/hooks/useLiveLocation';
 import { useTheme } from '../../theme/useTheme';
@@ -36,6 +39,7 @@ export default function TripTrackingScreen({ route, navigation }) {
   const trip = !isDriver && currentClientTrip?.id === routeTrip?.id ? currentClientTrip : routeTrip;
   const tripId = trip?.id;
   const insets = useSafeAreaInsets();
+  const mapControlsTop = useMapControlsTop();
   const { theme } = useTheme();
   const { colors, shadows: elevation } = theme;
   const [localStatus, setLocalStatus] = useState(null);
@@ -202,7 +206,7 @@ export default function TripTrackingScreen({ route, navigation }) {
         startPin={{ lat: trip.startLat, lng: trip.startLng }}
         endPin={{ lat: trip.endLat, lng: trip.endLng }}
         routeCoordinates={trip.route?.coordinates || []}
-        controlsTop={insets.top + 12}
+        controlsTop={mapControlsTop}
         userLocation={location?.coords && {
           lat: location.coords.latitude,
           lng: location.coords.longitude,
@@ -221,24 +225,24 @@ export default function TripTrackingScreen({ route, navigation }) {
       <View
         style={{
           position: 'absolute',
-          top: insets.top + 12,
-          left: 12,
-          right: 12,
+          top: mapControlsTop,
+          start: 12,
+          end: 12,
           gap: 8,
         }}>
         <View style={{ height: 44, flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-          <View pointerEvents='none' style={{ width: 44, height: 44 }} />
+          <MapControlButton onPress={() => navigation.goBack()} accessibilityLabel='رجوع'>
+            <BackIcon size={20} color={colors.textPrimary} />
+          </MapControlButton>
           <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.overlay, borderRadius: 18, height: 44, paddingHorizontal: 12, ...elevation.floating }}>
             <Text numberOfLines={1} style={{ color: colors.textPrimary, fontWeight: '800', textAlign: 'center' }}>{statusLabel}</Text>
           </View>
-          <Pressable onPress={() => navigation.goBack()} accessibilityRole='button' accessibilityLabel='رجوع' style={{ width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.overlay, ...elevation.floating }}>
-            <Ionicons name='arrow-forward' size={20} color={colors.textPrimary} />
-          </Pressable>
+          <View pointerEvents='none' style={{ width: 44, height: 44 }} />
         </View>
         {visibleError ? (
           <Pressable
             onPress={() => setActionError('')}
-            style={{ width: '100%', flexDirection: 'row-reverse', alignItems: 'center', gap: 8, backgroundColor: colors.surfaceElevated, borderColor: colors.error, borderWidth: 1, borderRadius: 14, padding: 11, ...elevation.card }}>
+            style={{ width: '100%', flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: colors.surfaceElevated, borderColor: colors.error, borderWidth: 1, borderRadius: 14, padding: 11, ...elevation.card }}>
             <Ionicons name='warning-outline' size={19} color={colors.error} />
             <Text style={{ flex: 1, color: colors.error, textAlign: 'right', fontSize: 13 }}>{visibleError}</Text>
             <Ionicons name='close' size={17} color={colors.textSecondary} />
@@ -249,8 +253,8 @@ export default function TripTrackingScreen({ route, navigation }) {
       <View
         style={{
           position: 'absolute',
-          left: 12,
-          right: 12,
+          start: 12,
+          end: 12,
           bottom: Math.max(insets.bottom, 10),
           padding: 18,
           gap: 14,
@@ -260,7 +264,7 @@ export default function TripTrackingScreen({ route, navigation }) {
           borderRadius: 24,
           ...elevation.floating,
         }}>
-        <View style={{ flexDirection: 'row-reverse', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
+        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
           <View style={{ flex: 1, alignItems: 'flex-end' }}>
             <Text style={{ color: colors.textSecondary, fontSize: 11, fontWeight: '700' }}>{isDriver ? 'العميل' : 'السائق'}</Text>
             <Text style={{ color: colors.textPrimary, fontSize: 18, fontWeight: '800' }}>{details.name}</Text>
@@ -275,7 +279,7 @@ export default function TripTrackingScreen({ route, navigation }) {
           ) : null}
         </View>
 
-        <View style={{ flexDirection: 'row-reverse', gap: 10 }}>
+        <View style={{ flexDirection: 'row', gap: 10 }}>
           {isDriver ? (
             <View style={{ flex: 1, backgroundColor: colors.surfaceElevated, borderRadius: 14, padding: 11, gap: 5 }}>
               <Text style={{ color: colors.textSecondary, fontSize: 11, textAlign: 'right' }}>نقطة الاستلام</Text>
@@ -298,7 +302,7 @@ export default function TripTrackingScreen({ route, navigation }) {
         </View>
 
         {Number(trip.ridersCount ?? trip.passengerCount ?? 1) > 0 ? (
-          <View style={{ backgroundColor: colors.warningMuted, borderRadius: 14, padding: 11, flexDirection: 'row-reverse', alignItems: 'center', gap: 8 }}>
+          <View style={{ backgroundColor: colors.warningMuted, borderRadius: 14, padding: 11, flexDirection: 'row', alignItems: 'center', gap: 8 }}>
             <Ionicons name='people-outline' size={16} color={colors.warning} />
             <Text style={{ color: colors.warning, fontWeight: '700', textAlign: 'right', flex: 1 }}>
               {Number(trip.ridersCount ?? trip.passengerCount ?? 1) > 1 ? 'رحلة مشتركة — ' : 'عدد الركاب: '}
@@ -320,7 +324,7 @@ export default function TripTrackingScreen({ route, navigation }) {
           </View>
         ) : null}
         {isDriver ? (
-          <View style={{ flexDirection: 'row-reverse', gap: 10 }}>
+          <View style={{ flexDirection: 'row', gap: 10 }}>
             <View style={{ flex: 1, backgroundColor: colors.primaryMuted, borderRadius: 14, padding: 11 }}>
               <Text style={{ color: colors.textSecondary, fontSize: 11, textAlign: 'right' }}>قيمة الرحلة</Text>
               <Text style={{ color: colors.primary, fontWeight: '800', textAlign: 'right', marginTop: 3 }}>{trip.price ?? 0} ج.م</Text>
@@ -332,18 +336,18 @@ export default function TripTrackingScreen({ route, navigation }) {
           </View>
         ) : null}
 
-        <View style={{ flexDirection: 'row-reverse', gap: 10 }}>
+        <View style={{ flexDirection: 'row', gap: 10 }}>
           {isDriver ? (
-            <Pressable onPress={openExternalNavigation} style={{ flex: 1, minHeight: 48, flexDirection: 'row-reverse', alignItems: 'center', justifyContent: 'center', gap: 7, borderRadius: 15, backgroundColor: colors.primary }}>
+            <Pressable onPress={openExternalNavigation} style={{ flex: 1, minHeight: 48, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7, borderRadius: 15, backgroundColor: colors.primary }}>
               <Ionicons name='navigate' size={18} color={colors.onPrimary} />
               <Text style={{ color: colors.onPrimary, fontWeight: '800' }}>الملاحة</Text>
             </Pressable>
           ) : null}
-          <Pressable onPress={callDriver} style={{ flex: 1, minHeight: 48, flexDirection: 'row-reverse', alignItems: 'center', justifyContent: 'center', gap: 7, borderRadius: 15, backgroundColor: colors.primary }}>
+          <Pressable onPress={callDriver} style={{ flex: 1, minHeight: 48, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7, borderRadius: 15, backgroundColor: colors.primary }}>
             <Ionicons name='call' size={18} color={colors.onPrimary} />
             <Text style={{ color: colors.onPrimary, fontWeight: '800' }}>{isDriver ? 'اتصال بالعميل' : 'اتصال بالسائق'}</Text>
           </Pressable>
-          <Pressable onPress={() => navigation.navigate('TripChat', { tripId: trip.id })} style={{ flex: 1, minHeight: 48, flexDirection: 'row-reverse', alignItems: 'center', justifyContent: 'center', gap: 7, borderRadius: 15, backgroundColor: colors.surfaceElevated, borderColor: colors.border, borderWidth: 1 }}>
+          <Pressable onPress={() => navigation.navigate('TripChat', { tripId: trip.id })} style={{ flex: 1, minHeight: 48, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7, borderRadius: 15, backgroundColor: colors.surfaceElevated, borderColor: colors.border, borderWidth: 1 }}>
             <Ionicons name='chatbubble-ellipses-outline' size={18} color={colors.primary} />
             <Text style={{ color: colors.textPrimary, fontWeight: '800' }}>شات</Text>
           </Pressable>
@@ -386,8 +390,10 @@ export default function TripTrackingScreen({ route, navigation }) {
         <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24, backgroundColor: colors.backdrop }}>
           <View style={{ width: '100%', maxWidth: 420, padding: 20, gap: 16, ...theme.components.modal }}>
             <Text style={{ color: colors.textPrimary, textAlign: 'center', fontSize: 19, fontWeight: '800' }}>إلغاء الرحلة؟</Text>
-            <Text style={{ color: colors.textSecondary, textAlign: 'center', lineHeight: 21 }}>هل أنت متأكد إنك عايز تلغي الرحلة الحالية؟</Text>
-            <View style={{ flexDirection: 'row-reverse', gap: 10 }}>
+            <Text style={{ color: colors.textSecondary, textAlign: 'center', lineHeight: 21 }}>
+              {isDriver ? 'إلغاء الرحلة بعد الحجز بيأثر على تقييمك' : 'الإلغاء المتكرر بيأثر على تقييمك وممكن يوقف حسابك مؤقتًا'}
+            </Text>
+            <View style={{ flexDirection: 'row', gap: 10 }}>
               <Pressable disabled={cancelling} onPress={confirmCancellation} style={{ flex: 1, minHeight: 48, alignItems: 'center', justifyContent: 'center', borderRadius: 14, backgroundColor: colors.error, opacity: cancelling ? 0.65 : 1 }}>
                 {cancelling ? <ActivityIndicator color={colors.onPrimary} /> : <Text style={{ color: colors.onPrimary, fontWeight: '800' }}>تأكيد الإلغاء</Text>}
               </Pressable>
@@ -408,7 +414,7 @@ export default function TripTrackingScreen({ route, navigation }) {
             <Text style={{ color: colors.textSecondary, textAlign: 'center', lineHeight: 21 }}>
               {lifecycleAction === 'start' ? 'هل وصلت إلى نقطة الاستلام ومستعد لبدء الرحلة؟' : 'تأكد من وصول العميل إلى وجهته قبل إنهاء الرحلة.'}
             </Text>
-            <View style={{ flexDirection: 'row-reverse', gap: 10 }}>
+            <View style={{ flexDirection: 'row', gap: 10 }}>
               <Pressable disabled={startingTrip || endingTrip} onPress={confirmLifecycleAction} style={{ flex: 1, minHeight: 48, alignItems: 'center', justifyContent: 'center', borderRadius: 14, backgroundColor: colors.primary }}>
                 <Text style={{ color: colors.onPrimary, fontWeight: '800' }}>تأكيد</Text>
               </Pressable>

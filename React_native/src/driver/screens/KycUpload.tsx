@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { ActivityIndicator, Alert, Image, Keyboard, Pressable, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
+import BackIcon from '../../shared/components/BackIcon';
 import * as ImagePicker from 'expo-image-picker';
 import { useDispatch, useSelector } from 'react-redux';
 import { useTheme } from '../../theme/useTheme';
@@ -28,7 +29,7 @@ const DocumentRow = ({ doc, existingUrl, pickedAsset, onPick, colors, theme }: a
   const statusIcon = pending || uploaded ? 'checkmark-circle' : 'alert-circle-outline';
 
   return (
-    <View style={{ flexDirection: 'row-reverse', alignItems: 'center', gap: 10, paddingVertical: 10, paddingHorizontal: 12, borderRadius: 14, backgroundColor: colors.surfaceElevated, borderColor: colors.border, borderWidth: theme.borderWidths.subtle }}>
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 10, paddingHorizontal: 12, borderRadius: 14, backgroundColor: colors.surfaceElevated, borderColor: colors.border, borderWidth: theme.borderWidths.subtle }}>
       {(pickedAsset?.uri || existingUrl) ? (
         <Image source={{ uri: pickedAsset?.uri || existingUrl }} style={{ width: 44, height: 44, borderRadius: 10, backgroundColor: colors.surface }} />
       ) : (
@@ -39,7 +40,7 @@ const DocumentRow = ({ doc, existingUrl, pickedAsset, onPick, colors, theme }: a
 
       <View style={{ flex: 1, gap: 3 }}>
         <Text style={{ ...theme.typography.caption, fontWeight: '700', color: colors.textPrimary, textAlign: 'right' }}>{doc.label}</Text>
-        <View style={{ flexDirection: 'row-reverse', alignItems: 'center', gap: 4 }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
           <Ionicons name={statusIcon} size={14} color={statusColor} />
           <Text style={{ ...theme.typography.tiny, color: statusColor, fontWeight: '700' }}>{statusLabel}</Text>
         </View>
@@ -128,7 +129,7 @@ export function KycDocumentsForm({ onSaved, onSkip }: { onSaved?: () => void; on
   return (
     <View style={{ gap: 14 }}>
       <View style={{ gap: 10, padding: 14, borderRadius: 16, ...theme.components.card }}>
-        <View style={{ flexDirection: 'row-reverse', alignItems: 'center', gap: 8 }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
           <Ionicons name='car-outline' size={18} color={colors.primary} />
           <Text style={{ ...theme.typography.subtitle, color: colors.textPrimary }}>بيانات السيارة</Text>
         </View>
@@ -182,10 +183,10 @@ export default function KycUpload({ navigation }: any) {
   const { colors } = theme;
 
   return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: colors.background }}>
-      <View style={{ flexDirection: 'row-reverse', alignItems: 'center', gap: 10, paddingHorizontal: 16, paddingTop: 8, paddingBottom: 12 }}>
+    <SafeAreaView edges={['top', 'bottom', 'left', 'right']} style={{ flex: 1, backgroundColor: colors.background }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 16, paddingTop: 8, paddingBottom: 12 }}>
         <Pressable onPress={() => { Keyboard.dismiss(); navigation.goBack(); }} hitSlop={10} style={{ width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surfaceElevated }}>
-          <Ionicons name='chevron-forward' size={20} color={colors.textPrimary} />
+          <BackIcon size={20} color={colors.textPrimary} />
         </Pressable>
         <Text style={{ ...theme.typography.title, color: colors.textPrimary }}>مستندات الحساب</Text>
       </View>

@@ -36,7 +36,7 @@ export default function DriverSignUp({ navigation }: any) {
     catch (requestError: any) { setError(requestError?.message || 'تعذر إنشاء الحساب.'); }
   };
   return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: theme.colors.background }}>
+    <SafeAreaView edges={['top', 'bottom', 'left', 'right']} style={{ flex: 1, backgroundColor: theme.colors.background }}>
       <KeyboardScreen
           contentContainerStyle={{ flexGrow: 1, padding: 24, paddingBottom: 40, gap: 12 }}
           showsVerticalScrollIndicator={false}

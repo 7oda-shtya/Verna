@@ -62,7 +62,7 @@ export const searchPlaces = catchAsync(async (req, res) => {
 export const getNearbyPlaces = catchAsync(async (req, res) => {
 	const { minLat, minLng, maxLat, maxLng } = req.query
 	if ([minLat, minLng, maxLat, maxLng].some(v => v === undefined)) {
-		throw new ApiError(400, 'minLat, minLng, maxLat and maxLng are required')
+		throw new ApiError(400, 'إحداثيات حدود البحث الأربعة مطلوبة')
 	}
 
 	const results = await prisma.location.findMany({
@@ -79,7 +79,7 @@ export const getNearbyPlaces = catchAsync(async (req, res) => {
 export const getNearestPlace = catchAsync(async (req, res) => {
 	const { lat, lng } = req.query
 	if (lat === undefined || lng === undefined) {
-		throw new ApiError(400, 'lat and lng are required')
+		throw new ApiError(400, 'إحداثيا خط العرض والطول مطلوبان')
 	}
 
 	const latNum = parseFloat(lat)

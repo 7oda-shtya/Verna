@@ -7,7 +7,9 @@ import { nearestPlaceRequest } from '../services/place.service'
 import { ActivityIndicator, Alert, Keyboard, Modal, Pressable, Text, View } from 'react-native'
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import Ionicons from '@expo/vector-icons/Ionicons'
+import BackIcon from '../../shared/components/BackIcon'
 import TripRouteMap from '../components/map/TripRouteMap'
+import { isValidCoordinate } from '../components/map/mapUtils'
 import TripPickerPanel from '../components/trip/TripPickerPanel'
 import { requestTrip } from '../../redux/slices/client/tripSlice'
 import { useTheme } from '../../theme/useTheme'
@@ -19,20 +21,52 @@ import { TOUR_IDS, TourTarget, useTour } from '../../tour'
 import AppTextField from '../../shared/components/AppTextField'
 import KeyboardScreen from '../../shared/components/KeyboardScreen'
 import { KeyboardAvoidingView, KeyboardProvider } from 'react-native-keyboard-controller'
+import MapControlButton from '../../shared/components/MapControlButton'
+import useMapControlsTop from '../../shared/hooks/useMapControlsTop'
 
-export const TRIP_DRAFT_STORAGE_KEY = 'tripDraft'
+export const TRIP_DRAFT_STORAGE_KEY = 'tripDraft.v2'
+export const TRIP_DRAFT_VERSION = 2
 
 const SCHEDULED_TIME_MIN_LEAD_MS = 45 * 60 * 1000
 const SCHEDULED_TIME_MAX_LEAD_MS = 12 * 60 * 60 * 1000
+const LEGACY_TRIP_DRAFT_STORAGE_KEY = 'tripDraft'
 const emptyDraft = { startPin: null, endPin: null, waypoints: [], route: null }
 const FAVORITE_ICONS = ['home', 'briefcase', 'barbell', 'school', 'star', 'heart', 'location']
+
+const normalizePin = pin => isValidCoordinate(pin)
+	? { ...pin, lat: Number(pin.lat), lng: Number(pin.lng) }
+	: null
+
+const normalizeTripDraft = draft => {
+	const waypoints = Array.isArray(draft?.waypoints)
+		? draft.waypoints.filter(waypoint => waypoint === null || isValidCoordinate(waypoint))
+		: []
+	const routeCoordinates = Array.isArray(draft?.route?.coordinates)
+		? draft.route.coordinates.filter(point => isValidCoordinate({ lat: point?.latitude, lng: point?.longitude }))
+		: null
+
+	return {
+		startPin: normalizePin(draft?.startPin),
+		endPin: normalizePin(draft?.endPin),
+		waypoints: waypoints.map(normalizePinOrPlaceholder),
+		route: routeCoordinates?.length
+			? { ...draft.route, coordinates: routeCoordinates }
+			: null,
+	}
+}
+
+const normalizePinOrPlaceholder = waypoint => waypoint === null ? null : normalizePin(waypoint)
+
+const hasTripDraft = draft => Boolean(
+	draft.startPin || draft.endPin || draft.route || draft.waypoints.some(Boolean)
+)
 
 const RequestTrip = () => {
 	const [activeWaypointIndex, setActiveWaypointIndex] = useState(null)
 	const { theme } = useTheme()
 	const { colors, shadows: elevation } = theme
 	const insets = useSafeAreaInsets()
-	const topBarOffset = insets.top + 12
+	const topBarOffset = useMapControlsTop()
 	const bottomBarOffset = insets.bottom + 20
 
 	const dispatch = useDispatch()
@@ -67,6 +101,25 @@ const RequestTrip = () => {
 	const [bookingError, setBookingError] = useState('')
 	const submissionLock = useRef(false)
 	const { startTour, isTourSeen, ready: tourReady, activeTourId } = useTour()
+	const draftExists = hasTripDraft(tripDraft)
+
+	const clearTripDraft = async () => {
+		try {
+			await AsyncStorage.multiRemove([TRIP_DRAFT_STORAGE_KEY, LEGACY_TRIP_DRAFT_STORAGE_KEY])
+			Keyboard.dismiss()
+			setTripDraft(emptyDraft)
+			setBookingStep(1)
+			setPickTarget('start')
+			setActiveWaypointIndex(null)
+			setBookingError('')
+			return true
+		} catch (error) {
+			console.error('Failed to clear trip draft', error)
+			setBookingError('تعذر مسح المسودة. حاول مرة أخرى.')
+			setToast('تعذر مسح المسودة. حاول مرة أخرى.')
+			return false
+		}
+	}
 
 	useEffect(() => {
 		if (!toast) return
@@ -113,14 +166,33 @@ const RequestTrip = () => {
 				if (!cancelled) setDraftLoaded(true)
 				return
 			}
-			const saved = await AsyncStorage.getItem(TRIP_DRAFT_STORAGE_KEY)
-			if (cancelled) return
-			if (saved) {
-				try {
-					setTripDraft(JSON.parse(saved))
-				} catch { }
+			try {
+				const savedDrafts = await AsyncStorage.multiGet([TRIP_DRAFT_STORAGE_KEY, LEGACY_TRIP_DRAFT_STORAGE_KEY])
+				if (cancelled) return
+				const invalidKeys = []
+				for (const [key, saved] of savedDrafts) {
+					if (!saved) continue
+					try {
+						const normalizedDraft = normalizeTripDraft(JSON.parse(saved))
+						if (hasTripDraft(normalizedDraft)) {
+							setTripDraft(normalizedDraft)
+							break
+						}
+					} catch (error) {
+						console.error(`Failed to parse saved trip draft (${key})`, error)
+						invalidKeys.push(key)
+					}
+				}
+				if (invalidKeys.length) await AsyncStorage.multiRemove(invalidKeys)
+				if (!cancelled) setDraftLoaded(true)
+			} catch (error) {
+				if (!cancelled) {
+					console.error('Failed to load saved trip draft', error)
+					setBookingError('تعذر تحميل المسودة المحفوظة.')
+					setToast('تعذر تحميل المسودة المحفوظة.')
+					setDraftLoaded(true)
+				}
 			}
-			setDraftLoaded(true)
 		}
 		loadDraft()
 		return () => { cancelled = true }
@@ -128,8 +200,22 @@ const RequestTrip = () => {
 
 	useEffect(() => {
 		if (!draftLoaded || fromExpiryPush) return
-		AsyncStorage.setItem(TRIP_DRAFT_STORAGE_KEY, JSON.stringify(tripDraft))
-	}, [tripDraft, draftLoaded, fromExpiryPush])
+		const persistDraft = async () => {
+			try {
+				if (draftExists) {
+					await AsyncStorage.setItem(TRIP_DRAFT_STORAGE_KEY, JSON.stringify({ version: TRIP_DRAFT_VERSION, ...tripDraft }))
+					await AsyncStorage.removeItem(LEGACY_TRIP_DRAFT_STORAGE_KEY)
+				} else {
+					await AsyncStorage.multiRemove([TRIP_DRAFT_STORAGE_KEY, LEGACY_TRIP_DRAFT_STORAGE_KEY])
+				}
+			} catch (error) {
+				console.error('Failed to persist trip draft', error)
+				setBookingError('تعذر حفظ المسودة.')
+				setToast('تعذر حفظ المسودة.')
+			}
+		}
+		persistDraft()
+	}, [tripDraft, draftLoaded, fromExpiryPush, draftExists])
 
 	useEffect(() => {
 		if (!draftLoaded || !tourReady || activeTourId || isTourSeen(TOUR_IDS.TRIP_REQUEST)) return
@@ -294,7 +380,7 @@ const RequestTrip = () => {
 				paymentMethod,
 				vehicleCategory,
 			}))
-			await AsyncStorage.removeItem(TRIP_DRAFT_STORAGE_KEY)
+			await AsyncStorage.multiRemove([TRIP_DRAFT_STORAGE_KEY, LEGACY_TRIP_DRAFT_STORAGE_KEY])
 			Keyboard.dismiss()
 			navigation.navigate('ClientTabs', {
 				screen: 'Home',
@@ -368,7 +454,7 @@ const RequestTrip = () => {
 
 	if (isTemporarilyBanned && !editTripId) {
 		return (
-			<SafeAreaView className='flex-1 items-center justify-center px-6' style={{ backgroundColor: colors.background }}>
+			<SafeAreaView edges={['top', 'bottom', 'left', 'right']} className='flex-1 items-center justify-center px-6' style={{ backgroundColor: colors.background }}>
 				<View className='w-full rounded-3xl p-6 items-center gap-3' style={theme.components.card}>
 					<Ionicons name='lock-closed-outline' size={36} color={colors.error} />
 					<Text className='text-lg font-bold text-center' style={{ color: colors.textPrimary }}>طلب الرحلات متوقف مؤقتًا</Text>
@@ -382,23 +468,24 @@ const RequestTrip = () => {
 	}
 
 	return (
-		<SafeAreaView style={{ flex: 1 }}>
+		<View style={{ flex: 1 }}>
 			{bookingStep === 1 ? <>
 			<TripRouteMap
 				startPin={tripDraft.startPin} endPin={tripDraft.endPin} waypoints={tripDraft.waypoints}
 				routeCoordinates={tripDraft.route?.coordinates || []}
 				onMapPress={handleMapPress}
+				controlsTop={topBarOffset}
+				onClearDraft={clearTripDraft}
 				tourId={TOUR_IDS.TRIP_REQUEST}
 			/>
 
-			<Pressable
+			<MapControlButton
 				onPress={() => { Keyboard.dismiss(); navigation.goBack(); }}
-				hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
-				className='w-12 h-12 rounded-full items-center justify-center z-10'
-				style={{ position: 'absolute', top: topBarOffset, right: 12, backgroundColor: colors.overlay, ...elevation.floating }}
+				accessibilityLabel='رجوع'
+				style={{ position: 'absolute', top: topBarOffset, start: 12, zIndex: 10 }}
 			>
-				<Ionicons name='chevron-back' size={22} color={colors.textPrimary} />
-			</Pressable>
+				<BackIcon size={22} color={colors.textPrimary} />
+			</MapControlButton>
 
 			<TripPickerPanel
 				startPin={tripDraft.startPin}
@@ -407,7 +494,7 @@ const RequestTrip = () => {
 				pickTarget={pickTarget}
 				activeWaypointIndex={activeWaypointIndex}
 				tourId={TOUR_IDS.TRIP_REQUEST}
-				topOffset={topBarOffset}
+				onClearDraft={draftExists ? clearTripDraft : undefined}
 				onPickStart={() => setPickTarget('start')}
 				onPickEnd={() => setPickTarget('end')}
 				onPickWaypoint={handlePickWaypoint}
@@ -433,9 +520,9 @@ const RequestTrip = () => {
 				</View>
 			) : null}
 
-			<View style={{ position: 'absolute', bottom: bottomBarOffset, left: 20, right: 20, gap: 9 }}>
+			<View style={{ position: 'absolute', bottom: bottomBarOffset, start: 20, end: 20, gap: 9 }}>
 				{tripDraft.route ? (
-					<View className='flex-row-reverse items-center justify-between px-4 py-3' style={{ backgroundColor: colors.overlay, borderColor: colors.border, borderWidth: theme.borderWidths.subtle, borderRadius: 18, ...elevation.card }}>
+					<View className='flex-row items-center justify-between px-4 py-3' style={{ backgroundColor: colors.overlay, borderColor: colors.border, borderWidth: theme.borderWidths.subtle, borderRadius: 18, ...elevation.card }}>
 						{[
 							{ icon: 'map-outline', label: 'المسافة', value: tripDraft.route.distanceKm != null ? `${tripDraft.route.distanceKm} كم` : '—' },
 							{ icon: 'time-outline', label: 'الوقت', value: tripDraft.route.durationMin != null ? `${tripDraft.route.durationMin} دقيقة` : '—' },
@@ -488,6 +575,7 @@ const RequestTrip = () => {
 				</View>
 			</View>
 			</> : (
+				<SafeAreaView edges={['top', 'bottom', 'left', 'right']} style={{ flex: 1, backgroundColor: colors.background }}>
 				<TripBookingDetails
 					route={tripDraft.route}
 					minimumScheduledTime={new Date(scheduleReferenceTime.getTime() + SCHEDULED_TIME_MIN_LEAD_MS)}
@@ -513,7 +601,10 @@ const RequestTrip = () => {
 					error={bookingError}
 					onConfirm={handleConfirm}
 					onEditRoute={() => setBookingStep(1)}
+					hasDraft={draftExists}
+					onClearDraft={clearTripDraft}
 				/>
+				</SafeAreaView>
 			)}
 
 			<Modal transparent visible={waypointToDelete !== null} animationType='fade' onRequestClose={() => setWaypointToDelete(null)}>
@@ -526,7 +617,7 @@ const RequestTrip = () => {
 							<Text className='text-center' style={{ ...theme.typography.title, color: colors.textPrimary }}>حذف المحطة الوسيطة؟</Text>
 							<Text className='text-center leading-6' style={{ ...theme.typography.body, color: colors.textSecondary }}>المحطة هتتشال من المسار وهيتم حساب الرحلة من جديد.</Text>
 						</View>
-						<View className='flex-row-reverse gap-3'>
+						<View className='flex-row gap-3'>
 							<Pressable onPress={confirmDeleteWaypoint} className='flex-1 items-center justify-center py-3.5 rounded-2xl' style={{ backgroundColor: colors.error }}>
 								<Text className='text-white' style={theme.typography.subtitle}>حذف المحطة</Text>
 							</Pressable>
@@ -662,7 +753,7 @@ const RequestTrip = () => {
 					</KeyboardAvoidingView>
 				</KeyboardProvider>
 			</Modal>
-		</SafeAreaView>
+		</View>
 	)
 }
 

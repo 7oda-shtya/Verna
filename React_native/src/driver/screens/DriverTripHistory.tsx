@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, FlatList, Modal, Pressable, RefreshControl, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
+import BackIcon from '../../shared/components/BackIcon';
 import { useTheme } from '../../theme/useTheme';
 import { getDriverHistoryRequest } from '../../api/driver.api';
 
@@ -64,18 +65,22 @@ export default function DriverTripHistory({ navigation }: any) {
   const [trips, setTrips] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [error, setError] = useState('');
   const [filtersVisible, setFiltersVisible] = useState(false);
   const [period, setPeriod] = useState('ALL');
   const [sort, setSort] = useState('RECENT');
   const [now, setNow] = useState<number | null>(null);
 
-  const load = useCallback(async ({ silent = false } = {}) => {
+  const load = useCallback(async ({ silent = false, cursor }: { silent?: boolean; cursor?: string } = {}) => {
     if (!silent) setLoading(true);
     setError('');
     try {
-      const response = await getDriverHistoryRequest();
-      setTrips(response.data?.data || []);
+      const response = await getDriverHistoryRequest(cursor);
+      const loaded = response.data?.data || [];
+      setTrips(current => cursor ? [...current, ...loaded.filter((trip: any) => !current.some(existing => existing.id === trip.id))] : loaded);
+      setNextCursor(response.data?.nextCursor || null);
     } catch {
       setError('تعذر تحميل الرحلات حاليًا');
     } finally {
@@ -94,8 +99,14 @@ export default function DriverTripHistory({ navigation }: any) {
   }, [load]);
 
   const refresh = () => {
+    setNextCursor(null);
     setRefreshing(true);
     load({ silent: true });
+  };
+  const loadMore = () => {
+    if (!nextCursor || loadingMore) return;
+    setLoadingMore(true);
+    load({ silent: true, cursor: nextCursor }).finally(() => setLoadingMore(false));
   };
 
   const filteredSortedTrips = useMemo(() => {
@@ -123,7 +134,7 @@ export default function DriverTripHistory({ navigation }: any) {
     const distanceKm = tripDistanceKm(trip);
     return (
       <View style={{ borderRadius: 16, padding: 14, gap: 10, marginBottom: 12, backgroundColor: colors.surface, borderColor: colors.border, borderWidth: theme.borderWidths.subtle }}>
-        <View style={{ flexDirection: 'row-reverse', justifyContent: 'space-between', alignItems: 'center' }}>
+        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
           <Text style={{ fontSize: 12, color: colors.textSecondary }}>{formatDateTime(trip.completedAt || trip.createdAt)}</Text>
           <Text style={{ fontSize: 12, fontWeight: '800', color: colors.success }}>مكتملة</Text>
         </View>
@@ -131,7 +142,7 @@ export default function DriverTripHistory({ navigation }: any) {
           <Text style={{ fontSize: 13, textAlign: 'right', color: colors.textPrimary }}>من: {trip.startName || '—'}</Text>
           <Text style={{ fontSize: 13, textAlign: 'right', color: colors.textPrimary }}>إلى: {trip.endName || '—'}</Text>
         </View>
-        <View style={{ flexDirection: 'row-reverse', justifyContent: 'space-between', alignItems: 'center', paddingTop: 8, borderTopColor: colors.divider, borderTopWidth: theme.borderWidths.subtle }}>
+        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingTop: 8, borderTopColor: colors.divider, borderTopWidth: theme.borderWidths.subtle }}>
           <Text style={{ fontSize: 12, color: colors.textSecondary }}>
             {trip.client?.name || 'عميل'}{distanceKm ? ` · ${distanceKm.toFixed(1)} كم` : ''}
           </Text>
@@ -142,23 +153,26 @@ export default function DriverTripHistory({ navigation }: any) {
   };
 
   return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: colors.background }}>
+    <SafeAreaView edges={['top', 'bottom', 'left', 'right']} style={{ flex: 1, backgroundColor: colors.background }}>
       <FlatList
         data={loading || error ? [] : filteredSortedTrips}
         renderItem={renderTrip}
         keyExtractor={trip => String(trip.id)}
         contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 12, paddingBottom: 40, flexGrow: 1 }}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={colors.primary} />}
+        onEndReached={loadMore}
+        onEndReachedThreshold={0.4}
+        ListFooterComponent={loadingMore ? <ActivityIndicator color={colors.primary} /> : null}
         ListHeaderComponent={(
-          <View style={{ flexDirection: 'row-reverse', alignItems: 'center', justifyContent: 'space-between', marginBottom: 18 }}>
-            <View style={{ flexDirection: 'row-reverse', alignItems: 'center', gap: 10 }}>
-              <Pressable onPress={() => navigation.goBack()}><Ionicons name='arrow-forward' size={22} color={colors.textPrimary} /></Pressable>
+          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 18 }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+              <Pressable onPress={() => navigation.goBack()}><BackIcon size={22} color={colors.textPrimary} /></Pressable>
               <View>
                 <Text style={{ fontSize: 20, fontWeight: '800', textAlign: 'right', color: colors.textPrimary }}>كل الرحلات</Text>
                 <Text style={{ fontSize: 12, marginTop: 2, textAlign: 'right', color: colors.textSecondary }}>{trips.length} رحلة إجماليًا</Text>
               </View>
             </View>
-            <Pressable onPress={() => setFiltersVisible(true)} style={{ flexDirection: 'row-reverse', alignItems: 'center', gap: 6, paddingHorizontal: 14, paddingVertical: 10, borderRadius: 999, backgroundColor: colors.surface, borderColor: colors.border, borderWidth: theme.borderWidths.subtle }}>
+            <Pressable onPress={() => setFiltersVisible(true)} style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 14, paddingVertical: 10, borderRadius: 999, backgroundColor: colors.surface, borderColor: colors.border, borderWidth: theme.borderWidths.subtle }}>
               <Ionicons name='options-outline' size={18} color={colors.primary} />
               <Text style={{ fontSize: 13, fontWeight: '800', color: colors.textPrimary }}>فلترة</Text>
               {period !== 'ALL' || sort !== 'RECENT' ? <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: colors.primary }} /> : null}
@@ -185,7 +199,7 @@ export default function DriverTripHistory({ navigation }: any) {
       <Modal transparent visible={filtersVisible} animationType='slide' onRequestClose={() => setFiltersVisible(false)}>
         <Pressable style={{ flex: 1, justifyContent: 'flex-end', backgroundColor: colors.backdrop }} onPress={() => setFiltersVisible(false)}>
           <Pressable style={{ borderTopLeftRadius: 26, borderTopRightRadius: 26, padding: 20, paddingBottom: 32, gap: 18, backgroundColor: colors.surface }} onPress={event => event.stopPropagation()}>
-            <View style={{ flexDirection: 'row-reverse', alignItems: 'center', justifyContent: 'space-between' }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
               <Text style={{ fontSize: 17, fontWeight: '800', color: colors.textPrimary }}>فلترة وترتيب</Text>
               <Pressable onPress={() => setFiltersVisible(false)} hitSlop={8}><Ionicons name='close' size={22} color={colors.iconInactive} /></Pressable>
             </View>

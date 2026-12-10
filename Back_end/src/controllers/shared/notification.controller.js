@@ -46,11 +46,11 @@ export const markNotificationAsRead = catchAsync(async (req, res) => {
   });
 
   if (!notification) {
-    throw new ApiError(404, 'Notification not found');
+    throw new ApiError(404, 'الإشعار غير موجود');
   }
 
   if (notification.userId !== userId) {
-    throw new ApiError(403, 'Unauthorized to update this notification');
+    throw new ApiError(403, 'غير مسموح لك بتحديث هذا الإشعار');
   }
 
   const updated = await prisma.notification.update({
@@ -69,7 +69,7 @@ export const markAllNotificationsAsRead = catchAsync(async (req, res) => {
     data: { read: true },
   });
 
-  res.status(200).json({ success: true, message: 'All notifications marked as read' });
+  res.status(200).json({ success: true, message: 'تم تحديد كل الإشعارات كمقروءة' });
 });
 
 export const deleteNotification = catchAsync(async (req, res) => {
@@ -81,18 +81,18 @@ export const deleteNotification = catchAsync(async (req, res) => {
   });
 
   if (!notification) {
-    throw new ApiError(404, 'Notification not found');
+    throw new ApiError(404, 'الإشعار غير موجود');
   }
 
   if (notification.userId !== userId) {
-    throw new ApiError(403, 'Unauthorized to delete this notification');
+    throw new ApiError(403, 'غير مسموح لك بحذف هذا الإشعار');
   }
 
   await prisma.notification.delete({
     where: { id: notificationId },
   });
 
-  res.status(200).json({ success: true, message: 'Notification deleted' });
+  res.status(200).json({ success: true, message: 'تم حذف الإشعار' });
 });
 
 export const getUnreadNotificationCount = catchAsync(async (req, res) => {

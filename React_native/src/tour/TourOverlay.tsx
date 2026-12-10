@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Modal, Pressable, Text, useWindowDimensions, View } from 'react-native';
+import { I18nManager, Modal, Pressable, Text, useWindowDimensions, View } from 'react-native';
 import Svg, { Defs, Mask, Rect } from 'react-native-svg';
 import Animated, { useAnimatedProps, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useTour } from './TourContext';
@@ -67,11 +67,14 @@ export const TourOverlay = () => {
 
 	const totalSteps = steps.length;
 	const isLastStep = currentStepIndex >= totalSteps - 1;
+	const tooltipStart = I18nManager.isRTL
+		? screenWidth - (tooltipPlacement?.left ?? 16) - (tooltipPlacement?.width ?? 300)
+		: tooltipPlacement?.left ?? 16;
 
 	return (
 		<Modal transparent visible statusBarTranslucent animationType='fade' onRequestClose={skipTour}>
 			<View style={{ flex: 1 }}>
-				<Svg width={screenWidth} height={screenHeight} style={{ position: 'absolute', top: 0, left: 0 }}>
+				<Svg width={screenWidth} height={screenHeight} style={{ position: 'absolute', top: 0, start: 0 }}>
 					<Defs>
 						<Mask id='tourMask' x='0' y='0' width={screenWidth} height={screenHeight}>
 							<Rect x='0' y='0' width={screenWidth} height={screenHeight} fill='white' />
@@ -88,7 +91,7 @@ export const TourOverlay = () => {
 						style={[
 							{
 								position: 'absolute',
-								left: tooltipPlacement?.left ?? 16,
+								start: tooltipStart,
 								top: tooltipPlacement?.top ?? 16,
 								width: tooltipPlacement?.width ?? 300,
 								backgroundColor: colors.overlay,
@@ -104,11 +107,11 @@ export const TourOverlay = () => {
 						<Text style={{ color: colors.textPrimary, fontSize: 18, fontWeight: '800', textAlign: 'right' }}>{currentStep.title}</Text>
 						<Text style={{ color: colors.textSecondary, fontSize: 13, lineHeight: 22, textAlign: 'right', marginTop: 8 }}>{currentStep.description}</Text>
 
-						<View style={{ flexDirection: 'row-reverse', justifyContent: 'space-between', alignItems: 'center', marginTop: 14 }}>
+						<View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 14 }}>
 							<Text style={{ color: colors.textMuted, fontSize: 12, fontWeight: '700' }}>
 								{formatStepNumber(currentStepIndex + 1)} من {formatStepNumber(totalSteps)}
 							</Text>
-							<View style={{ flexDirection: 'row-reverse', gap: 8 }}>
+							<View style={{ flexDirection: 'row', gap: 8 }}>
 								<Pressable onPress={skipTour} style={{ paddingHorizontal: 14, paddingVertical: 10, borderRadius: 14, backgroundColor: colors.surfaceElevated }}>
 									<Text style={{ color: colors.textPrimary, fontSize: 13, fontWeight: '700' }}>تخطي</Text>
 								</Pressable>

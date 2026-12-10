@@ -6,7 +6,7 @@ import Header from '../components/Header'
 import client from '../../api/client'
 import { useTheme } from '../../theme/useTheme'
 import { useDispatch, useSelector } from 'react-redux'
-import { setTripHistory } from '../../redux/slices/client/librarySlice'
+import { appendTripHistory, setTripHistory } from '../../redux/slices/client/librarySlice'
 import { clearCurrentTrip, hydrateCurrentTrip } from '../../redux/slices/client/tripSlice'
 import { useTabBarSpace } from '../../navigation/useTabBarSpace'
 
@@ -78,6 +78,8 @@ const History = () => {
 	const historyLoaded = useSelector(state => state.library.historyLoaded)
 	const [loading, setLoading] = useState(!historyLoaded)
 	const [refreshing, setRefreshing] = useState(false)
+	const [loadingMore, setLoadingMore] = useState(false)
+	const [nextCursor, setNextCursor] = useState(null)
 	const [error, setError] = useState('')
 	const [filtersVisible, setFiltersVisible] = useState(false)
 	const [statusFilter, setStatusFilter] = useState('ALL')
@@ -103,16 +105,20 @@ const History = () => {
 		if (value === 'LAST_WEEK') setFilterReferenceTime(Date.now())
 	}
 
-	const loadTrips = useCallback(async ({ silent } = {}) => {
+	const loadTrips = useCallback(async ({ silent, cursor } = {}) => {
 		try {
 			if (!silent) setLoading(true)
 			setError('')
-			const response = await client.get('/client/trips')
+			const response = await client.get('/client/trips', { params: cursor ? { cursor } : {} })
 			const allTrips = response.data?.data ?? []
-			const latestTrip = allTrips[0]
-			if (latestTrip && ['PENDING', 'BOOKED', 'STARTED'].includes(latestTrip.status)) dispatch(hydrateCurrentTrip(latestTrip))
-			else dispatch(clearCurrentTrip())
-			dispatch(setTripHistory(allTrips.filter(trip => ['COMPLETED', 'CANCELLED'].includes(trip.status))))
+			setNextCursor(response.data?.nextCursor || null)
+			if (!cursor) {
+				const latestTrip = allTrips[0]
+				if (latestTrip && ['PENDING', 'BOOKED', 'STARTED'].includes(latestTrip.status)) dispatch(hydrateCurrentTrip(latestTrip))
+				else dispatch(clearCurrentTrip())
+			}
+			const history = allTrips.filter(trip => ['COMPLETED', 'CANCELLED'].includes(trip.status))
+			dispatch(cursor ? appendTripHistory(history) : setTripHistory(history))
 		} catch {
 			setError('تعذر تحميل رحلاتك السابقة حالياً')
 		} finally {
@@ -128,8 +134,14 @@ const History = () => {
 	}, [historyLoaded, loadTrips])
 
 	const handleRefresh = () => {
+		setNextCursor(null)
 		setRefreshing(true)
 		loadTrips({ silent: true })
+	}
+	const loadMore = () => {
+		if (!nextCursor || loadingMore) return
+		setLoadingMore(true)
+		loadTrips({ silent: true, cursor: nextCursor }).finally(() => setLoadingMore(false))
 	}
 
 	const renderTrip = ({ item: trip }) => {
@@ -163,6 +175,9 @@ const History = () => {
 					keyExtractor={trip => String(trip.id)}
 					contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 10, paddingBottom: Math.max(110, tabBarSpace), flexGrow: 1 }}
 					refreshControl={<RefreshControl refreshing={refreshing} onRefresh={handleRefresh} tintColor={colors.primary} />}
+					onEndReached={loadMore}
+					onEndReachedThreshold={0.4}
+					ListFooterComponent={loadingMore ? <ActivityIndicator color={colors.primary} /> : null}
 					ListHeaderComponent={(
 					<View className='flex-row items-center justify-between mb-5'>
 						<View>

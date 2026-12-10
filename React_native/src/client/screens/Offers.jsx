@@ -2,8 +2,8 @@ import React, { useCallback, useEffect, useRef, useState } from 'react'
 import { ActivityIndicator, Keyboard, Pressable, RefreshControl, Text, View } from 'react-native'
 import { useFocusEffect, useIsFocused, useNavigation, useRoute } from '@react-navigation/native'
 import { useDispatch, useSelector } from 'react-redux'
-import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { Ionicons } from '@expo/vector-icons'
+import BackIcon from '../../shared/components/BackIcon';
 import client from '../../api/client'
 import { useTheme } from '../../theme/useTheme'
 import { hydrateCurrentTrip } from '../../redux/slices/client/tripSlice'
@@ -14,12 +14,14 @@ import TripRouteMap from '../components/map/TripRouteMap'
 import { getAvailableCouponsRequest } from '../../api/coupons.api'
 import AppTextField from '../../shared/components/AppTextField'
 import KeyboardScreen from '../../shared/components/KeyboardScreen'
+import MapControlButton from '../../shared/components/MapControlButton'
+import useMapControlsTop from '../../shared/hooks/useMapControlsTop'
 
 const Offers = () => {
 	const navigation = useNavigation()
 	const route = useRoute()
 	const dispatch = useDispatch()
-	const insets = useSafeAreaInsets()
+	const mapControlsTop = useMapControlsTop()
 	const isFocused = useIsFocused()
 	const { theme } = useTheme()
 	const { colors } = theme
@@ -86,7 +88,14 @@ const Offers = () => {
 		let cancelled = false
 		Promise.all([
 			on('offer:new', payload => { if (payload?.tripId === tripId) loadOffers() }),
-			on('offer:updated', payload => { if (payload?.tripId === tripId) loadOffers() }),
+			on('offer:updated', payload => {
+				if (payload?.tripId !== tripId) return
+				if (['CANCELLED', 'REJECTED'].includes(payload.status)) {
+					setOffers(current => current.filter(offer => offer.id !== payload.offerId))
+					return
+				}
+				loadOffers()
+			}),
 		]).then(fns => { if (cancelled) fns.forEach(fn => fn()); else unsubscribe = () => fns.forEach(fn => fn()) })
 		return () => { cancelled = true; unsubscribe?.() }
 	}, [isFocused, tripId, loadOffers])
@@ -132,10 +141,10 @@ const Offers = () => {
 
 	return (
 		<View style={{ flex: 1, backgroundColor: colors.background }}>
-			<View style={{ flexDirection: 'row-reverse', alignItems: 'center', gap: 10, paddingTop: insets.top + 12, paddingHorizontal: 16, paddingBottom: 12 }}>
-				<Pressable onPress={() => { Keyboard.dismiss(); navigation.goBack(); }} hitSlop={10} style={{ width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surfaceElevated }}>
-					<Ionicons name='chevron-forward' size={20} color={colors.textPrimary} />
-				</Pressable>
+			<View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingTop: mapControlsTop, paddingHorizontal: 16, paddingBottom: 12 }}>
+				<MapControlButton onPress={() => { Keyboard.dismiss(); navigation.goBack(); }} accessibilityLabel='رجوع'>
+					<BackIcon size={20} color={colors.textPrimary} />
+				</MapControlButton>
 				<Text style={{ ...theme.typography.title, color: colors.textPrimary }}>عروض السائقين</Text>
 			</View>
 
@@ -155,6 +164,7 @@ const Offers = () => {
 								routeCoordinates={trip.route?.coordinates || []}
 								userLocation={location?.coords && { lat: location.coords.latitude, lng: location.coords.longitude }}
 								partyLocations={offeringDriverLocations}
+								controlsTop={12}
 							/>
 						</View>
 					) : null}
@@ -167,7 +177,7 @@ const Offers = () => {
 					) : null}
 					{offers.map(offer => (
 						<View key={offer.id} style={{ padding: 16, gap: 10, ...theme.components.card }}>
-							<View style={{ flexDirection: 'row-reverse', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+							<View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' }}>
 								<View style={{ flex: 1, alignItems: 'flex-end' }}>
 									<Text style={{ color: colors.textPrimary, fontWeight: '800', fontSize: 16 }}>{offer.driver?.name || 'سائق'}</Text>
 									<Text style={{ color: colors.textSecondary, marginTop: 3 }}>
@@ -191,11 +201,11 @@ const Offers = () => {
 									</Pressable>
 								</View>
 							)}
-							{partyLocations[offer.driver?.id] ? <Text style={{ color: colors.success, textAlign: 'right' }}>Live location is being shared</Text> : null}
+							{partyLocations[offer.driver?.id] ? <Text style={{ color: colors.success, textAlign: 'right' }}>الموقع المباشر شغال</Text> : null}
 							{coupons.length ? (
 								<View style={{ gap: 7, paddingTop: 4 }}>
 									<Text style={{ color: colors.textSecondary, textAlign: 'right', fontSize: 12 }}>كوبون خاص (اختياري)</Text>
-									<View style={{ flexDirection: 'row-reverse', flexWrap: 'wrap', gap: 7 }}>
+									<View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 7 }}>
 										{coupons.map(coupon => {
 											const active = selectedCouponId === coupon.id
 											const label = coupon.type === 'FREE_RIDE' ? 'رحلة مجانية' : `خصم ${coupon.value} ج.م`

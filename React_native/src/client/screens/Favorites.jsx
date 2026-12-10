@@ -5,11 +5,11 @@ import {
 	Modal,
 	Pressable,
 	RefreshControl,
-	SafeAreaView,
 	ScrollView,
 	Text,
 	View,
 } from 'react-native'
+import { SafeAreaView } from 'react-native-safe-area-context'
 import { KeyboardAvoidingView, KeyboardProvider } from 'react-native-keyboard-controller'
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import * as Location from 'expo-location'
@@ -17,7 +17,7 @@ import Ionicons from '@expo/vector-icons/Ionicons'
 import { useDispatch, useSelector } from 'react-redux'
 import Header from '../components/Header'
 import { useTheme } from '../../theme/useTheme'
-import { TRIP_DRAFT_STORAGE_KEY } from './RequestTrip'
+import { TRIP_DRAFT_STORAGE_KEY, TRIP_DRAFT_VERSION } from './RequestTrip'
 import {
 	deleteSavedPlaceRequest,
 	deleteSavedTripRequest,
@@ -121,6 +121,7 @@ const Favorites = ({ navigation }) => {
 
 	const openTripDraft = async ({ startPin, endPin }) => {
 		await AsyncStorage.setItem(TRIP_DRAFT_STORAGE_KEY, JSON.stringify({
+			version: TRIP_DRAFT_VERSION,
 			startPin,
 			endPin,
 			waypoints: [],
@@ -231,7 +232,7 @@ const Favorites = ({ navigation }) => {
 	}
 
 	return (
-		<SafeAreaView className='flex-1' style={{ backgroundColor: colors.background }} dir='rtl'>
+		<SafeAreaView edges={['top', 'bottom', 'left', 'right']} className='flex-1' style={{ backgroundColor: colors.background }} dir='rtl'>
 			<Header />
 
 			{toast ? (
@@ -363,7 +364,7 @@ const Favorites = ({ navigation }) => {
 									: `هيتم حذف «${deleteItem?.title || ''}» من الرحلات المحفوظة.`}
 							</Text>
 						</View>
-						<View className='flex-row-reverse gap-3'>
+						<View className='flex-row gap-3'>
 							<Pressable disabled={deleting} onPress={deleteFavorite} className='flex-1 items-center justify-center py-3.5 rounded-2xl' style={{ backgroundColor: colors.error, opacity: deleting ? 0.65 : 1 }}>
 								{deleting ? <ActivityIndicator color={colors.onPrimary} /> : <Text className='font-bold' style={{ color: colors.onPrimary }}>تأكيد الحذف</Text>}
 							</Pressable>

@@ -102,7 +102,7 @@ const ClientProfile = ({ navigation }) => {
 
 	return (
 		<View className='flex-1 z-0' style={{ backgroundColor: colors.background }}>
-			<SafeAreaView className='flex-1 z-10' dir='rtl'>
+			<SafeAreaView edges={['left', 'right']} className='flex-1 z-10' dir='rtl'>
 				<Header />
 				<ScrollView ref={scrollRef} contentContainerStyle={{ padding: 16, paddingBottom: Math.max(110, tabBarSpace) }} showsVerticalScrollIndicator={false}>
 					<TemporaryBanBanner user={user} onShowDetails={() => setReputationDetailsVisible(true)} />
@@ -136,13 +136,13 @@ const ClientProfile = ({ navigation }) => {
 						{phone || client.email ? (
 							<View className='flex-row flex-wrap justify-center items-center gap-4 pt-3 w-full mt-1' style={{ borderTopColor: colors.divider, borderTopWidth: theme.borderWidths.subtle }}>
 								{phone ? (
-									<View className='items-center gap-1.5' style={{ flexDirection: 'row', direction: 'ltr' }}>
+									<View className='items-center gap-1.5' style={{ flexDirection: 'row' }}>
 										<Ionicons name='phone-portrait-outline' size={14} color={colors.textMuted} />
 										<Text style={{ ...theme.typography.caption, fontSize: 11, color: colors.textMuted, writingDirection: 'ltr', textAlign: 'left' }}>{phone}</Text>
 									</View>
 								) : null}
 								{client.email ? (
-									<View className='items-center gap-1.5' style={{ flexDirection: 'row', direction: 'ltr' }}>
+									<View className='items-center gap-1.5' style={{ flexDirection: 'row' }}>
 										<Ionicons name='mail-outline' size={14} color={colors.textMuted} />
 										<Text style={{ ...theme.typography.caption, fontSize: 11, color: colors.textMuted, writingDirection: 'ltr', textAlign: 'left' }}>{client.email}</Text>
 									</View>
@@ -184,7 +184,7 @@ const ClientProfile = ({ navigation }) => {
 						onPress={() => navigation.navigate('Favorites')}
 						accessibilityRole='button'
 						accessibilityLabel='فتح المفضلة'
-						className='mt-4 flex-row-reverse items-center gap-3 rounded-2xl p-4'
+						className='mt-4 flex-row items-center gap-3 rounded-2xl p-4'
 						style={{ backgroundColor: colors.surface, borderColor: colors.border, borderWidth: theme.borderWidths.subtle, ...elevation.card }}>
 						<View className='h-10 w-10 items-center justify-center rounded-full' style={{ backgroundColor: colors.primaryMuted }}>
 							<Ionicons name='heart-outline' size={20} color={colors.primary} />

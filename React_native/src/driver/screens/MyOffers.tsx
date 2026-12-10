@@ -73,20 +73,20 @@ export default function MyOffers() {
           const statusTag = STATUS_TAGS[offer.status] || STATUS_TAGS.PENDING;
           return (
             <View key={offer.id} style={{ padding: 16, gap: 10, borderRadius: 18, backgroundColor: colors.surface, borderColor: colors.border, borderWidth: theme.borderWidths.subtle }}>
-              <View style={{ flexDirection: 'row-reverse', justifyContent: 'space-between', alignItems: 'flex-start', gap: 10 }}>
+              <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', gap: 10 }}>
                 <Text style={{ flex: 1, color: colors.textPrimary, fontWeight: '800', textAlign: 'right' }}>
                   {trip ? `${trip.startName || 'نقطة البداية'} ← ${trip.endName || 'الوجهة'}` : 'تفاصيل الرحلة غير متاحة'}
                 </Text>
                 <Tag color={statusTag.color}>{statusTag.label}</Tag>
               </View>
-              <View style={{ flexDirection: 'row-reverse', gap: 10 }}>
+              <View style={{ flexDirection: 'row', gap: 10 }}>
                 <Text style={{ color: colors.textSecondary }}>السعر: {offer.price} ج.م</Text>
                 {offer.timeToReach ? <Text style={{ color: colors.textSecondary }}>الوصول خلال {offer.timeToReach}</Text> : null}
               </View>
               {offer.counterPrice != null ? (
                 <View style={{ gap: 8 }}>
                   <Text style={{ color: colors.textPrimary, textAlign: 'right' }}>العميل يقترح {offer.counterPrice} ج.م</Text>
-                  <View style={{ flexDirection: 'row-reverse', gap: 8 }}>
+                  <View style={{ flexDirection: 'row', gap: 8 }}>
                     <Pressable disabled={respondingId === offer.id} onPress={() => respondToCounter(offer.id, true)} style={{ flex: 1, alignItems: 'center', padding: 11, borderRadius: 12, backgroundColor: colors.success }}>
                       <Text style={{ color: colors.onPrimary, fontWeight: '800' }}>قبول السعر</Text>
                     </Pressable>

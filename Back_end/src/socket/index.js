@@ -39,8 +39,10 @@ function cancelPendingOffline(userId) {
 
 // Lets trip controllers push feed updates (ride:new / ride:taken / ride:cancelled) to every
 // online driver's socket without importing socket internals — mirrors sendNotification's shape.
-export function emitToOnlineDrivers(event, payload) {
-  ioInstance?.to(DRIVERS_ONLINE_ROOM).emit(event, payload);
+export function emitToOnlineDrivers(event, payload, excludeUserId) {
+  const room = ioInstance?.to(DRIVERS_ONLINE_ROOM);
+  if (!room) return;
+  (excludeUserId ? room.except(`user:${excludeUserId}`) : room).emit(event, payload);
 }
 
 // Every authenticated socket auto-joins its own `user:{id}` room on connect (below), so this

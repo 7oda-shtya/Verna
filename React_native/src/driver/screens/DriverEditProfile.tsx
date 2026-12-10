@@ -5,6 +5,7 @@ import { useDispatch, useSelector } from 'react-redux';
 import * as ImagePicker from 'expo-image-picker';
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import { Ionicons } from '@expo/vector-icons';
+import BackIcon from '../../shared/components/BackIcon';
 import { updateProfile } from '../../redux/slices/driver/authSlice';
 import { useTheme } from '../../theme/useTheme';
 import AppTextField from '../../shared/components/AppTextField';
@@ -163,10 +164,10 @@ export default function DriverEditProfile({ navigation }: any) {
   };
 
   return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: colors.background }}>
+    <SafeAreaView edges={['top', 'bottom', 'left', 'right']} style={{ flex: 1, backgroundColor: colors.background }}>
       <KeyboardScreen contentContainerStyle={{ padding: 20, paddingTop: 12, paddingBottom: 40 }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 24 }}>
-          <Pressable onPress={handleBackPress}><Ionicons name='arrow-back' size={25} color={colors.textPrimary} /></Pressable>
+          <Pressable onPress={handleBackPress}><BackIcon size={25} color={colors.textPrimary} /></Pressable>
           <Text style={{ color: colors.textPrimary, fontSize: 23, fontWeight: '800' }}>تعديل البيانات الشخصية</Text>
         </View>
 
@@ -182,7 +183,7 @@ export default function DriverEditProfile({ navigation }: any) {
               style={{ width: 112, height: 112, borderRadius: 56, ...theme.components.avatar }}
               source={avatarUri ? { uri: avatarUri } : user?.avatar ? { uri: user.avatar } : require('../../../assets/images/user-icon.png')}
             />
-            <View style={{ position: 'absolute', bottom: 0, right: 0, width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.primary, borderColor: colors.background, borderWidth: 3 }}>
+            <View style={{ position: 'absolute', bottom: 0, end: 0, width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.primary, borderColor: colors.background, borderWidth: 3 }}>
               <Ionicons name='camera' size={16} color={colors.onPrimary} />
             </View>
           </Pressable>

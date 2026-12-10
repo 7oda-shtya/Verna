@@ -156,7 +156,7 @@ export default function DriverHome() {
   <Toast message={route.params?.toast} visible={Boolean(route.params?.toast)} onHide={() => navigation.setParams({ toast: undefined })} />
   <ScrollView style={{ flex: 1, backgroundColor: theme.colors.background }} contentContainerStyle={{ paddingHorizontal: 18, paddingBottom: Math.max(110, tabBarSpace), gap: 14 }} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => refresh(true)} tintColor={theme.colors.primary} />}>
     {isPendingReview ? (
-      <Pressable onPress={() => navigation.navigate('KycUpload')} style={{ flexDirection: 'row-reverse', alignItems: 'center', gap: 10, padding: 14, borderRadius: 14, backgroundColor: theme.colors.warningMuted, borderColor: theme.colors.warning, borderWidth: theme.borderWidths.subtle }}>
+      <Pressable onPress={() => navigation.navigate('KycUpload')} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, padding: 14, borderRadius: 14, backgroundColor: theme.colors.warningMuted, borderColor: theme.colors.warning, borderWidth: theme.borderWidths.subtle }}>
         <Ionicons name='time-outline' size={22} color={theme.colors.warning} />
         <View style={{ flex: 1 }}>
           <Text style={{ color: theme.colors.warning, fontWeight: '800', textAlign: 'right' }}>
@@ -174,7 +174,7 @@ export default function DriverHome() {
       disabled={updatingStatus || isPendingReview}
       onPress={toggleStatus}
       style={{
-        flexDirection: 'row-reverse', alignItems: 'center', gap: 12, padding: 16, borderRadius: 18,
+        flexDirection: 'row', alignItems: 'center', gap: 12, padding: 16, borderRadius: 18,
         backgroundColor: isOnline ? theme.colors.primaryMuted : theme.colors.surface,
         borderColor: isOnline ? theme.colors.success : theme.colors.border,
         borderWidth: theme.borderWidths.subtle, opacity: updatingStatus || isPendingReview ? 0.6 : 1,
@@ -194,13 +194,13 @@ export default function DriverHome() {
       {updatingStatus ? <ActivityIndicator color={theme.colors.primary} /> : null}
     </Pressable>
 
-    <View style={{ flexDirection: 'row-reverse', justifyContent: 'space-between', alignItems: 'center', marginTop: 6 }}>
-      <View>
-        <Text style={{ ...theme.typography.display, color: theme.colors.textPrimary }}>طلبات الرحلات</Text>
-        <Text style={{ color: theme.colors.textSecondary, marginTop: 4, fontSize: 13 }}>اضغط على رحلة لعرض التفاصيل وإرسال عرضك</Text>
+    <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 6 }}>
+    <View style={{ flex: 1 }}>
+      <Text style={{ ...theme.typography.display, color: theme.colors.textPrimary, textAlign: 'right' }}>طلبات الرحلات</Text>
+      <Text style={{ color: theme.colors.textSecondary, marginTop: 4, fontSize: 13, textAlign: 'right' }}>اضغط على رحلة لعرض التفاصيل وإرسال عرضك</Text>
       </View>
       {activeTrip?.id ? (
-        <Pressable onPress={() => navigation.navigate('ActiveTrip')} style={{ flexDirection: 'row-reverse', alignItems: 'center', gap: 6, paddingHorizontal: 14, paddingVertical: 10, borderRadius: 999, backgroundColor: theme.colors.primary }}>
+        <Pressable onPress={() => navigation.navigate('ActiveTrip')} style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 14, paddingVertical: 10, borderRadius: 999, backgroundColor: theme.colors.primary }}>
           <Ionicons name='navigate' size={14} color={theme.colors.onPrimary} />
           <Text style={{ color: theme.colors.onPrimary, fontWeight: '800', fontSize: 13 }}>رحلتي الحالية</Text>
         </Pressable>
@@ -208,7 +208,7 @@ export default function DriverHome() {
     </View>
 
     <View style={{ borderRadius: 18, padding: 16, backgroundColor: theme.colors.surface }}>
-      <View style={{ flexDirection: 'row-reverse', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}>
         <Text style={{ fontWeight: 'bold', fontSize: 16, color: theme.colors.textPrimary }}>الأكثر نشاطًا هذا الأسبوع</Text>
         <Ionicons name='trophy-outline' size={20} color={theme.colors.warning} />
       </View>
@@ -217,8 +217,8 @@ export default function DriverHome() {
         const isMe = Boolean(item.isMe || (user.id && (item.id === user.id || item.user?.id === user.id)));
         const name = item.user?.name?.trim() || item.user?.username?.trim() || 'مستخدم';
         return (
-          <View key={`${item.id}-${item.rank}`} style={{ flexDirection: 'row-reverse', alignItems: 'center', justifyContent: 'space-between', borderRadius: 14, paddingHorizontal: 14, paddingVertical: 12, backgroundColor: isMe ? theme.colors.primaryMuted : item.rank === 1 ? theme.colors.warningMuted : theme.colors.surfaceElevated, borderColor: isMe ? theme.colors.primary : item.rank === 1 ? theme.colors.warning : theme.colors.border, borderWidth: theme.borderWidths.subtle }}>
-            <View style={{ flexDirection: 'row-reverse', alignItems: 'center', gap: 10, flex: 1 }}>
+          <View key={`${item.id}-${item.rank}`} style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', borderRadius: 14, paddingHorizontal: 14, paddingVertical: 12, backgroundColor: isMe ? theme.colors.primaryMuted : item.rank === 1 ? theme.colors.warningMuted : theme.colors.surfaceElevated, borderColor: isMe ? theme.colors.primary : item.rank === 1 ? theme.colors.warning : theme.colors.border, borderWidth: theme.borderWidths.subtle }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1 }}>
               <View style={{ width: 36, height: 36, alignItems: 'center', justifyContent: 'center', borderRadius: 18, backgroundColor: item.rank <= 3 ? theme.colors.overlay : theme.colors.primaryMuted }}>
                 <Text style={{ fontWeight: '800', color: rankColor }}>{item.rank <= 3 ? '★' : item.rank}</Text>
               </View>
@@ -257,7 +257,7 @@ export default function DriverHome() {
 
     {!isPendingReview && availableTrips.map((trip: any) => (
       <Pressable key={trip.id} onPress={() => navigation.navigate('TripDetails', { trip })} style={{ padding: 16, gap: 10, borderRadius: 18, backgroundColor: theme.colors.surface, borderColor: theme.colors.border, borderWidth: theme.borderWidths.subtle }}>
-        <View style={{ flexDirection: 'row-reverse', alignItems: 'center', gap: 10 }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
           <View style={{ width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center', backgroundColor: theme.colors.primaryMuted }}>
             <Ionicons name='navigate-circle' size={19} color={theme.colors.primary} />
           </View>
@@ -266,8 +266,8 @@ export default function DriverHome() {
           </Text>
           {socketTripIds.has(trip.id) ? <Text style={{ color: theme.colors.onPrimary, backgroundColor: theme.colors.success, overflow: 'hidden', borderRadius: 10, paddingHorizontal: 8, paddingVertical: 4, fontSize: 11, fontWeight: '800' }}>جديد</Text> : null}
         </View>
-        <View style={{ flexDirection: 'row-reverse', gap: 14, paddingTop: 8, borderTopColor: theme.colors.divider, borderTopWidth: theme.borderWidths.subtle }}>
-          <View style={{ flexDirection: 'row-reverse', alignItems: 'center', gap: 4 }}>
+        <View style={{ flexDirection: 'row', gap: 14, paddingTop: 8, borderTopColor: theme.colors.divider, borderTopWidth: theme.borderWidths.subtle }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
             <Ionicons name='people-outline' size={14} color={theme.colors.textSecondary} />
             <Text style={{ color: theme.colors.textSecondary, fontSize: 12 }}>{trip.ridersCount || 1} راكب</Text>
           </View>

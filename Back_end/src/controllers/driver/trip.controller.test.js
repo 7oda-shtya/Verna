@@ -4,9 +4,11 @@ const prisma = {
 	trip: {
 		findUnique: jest.fn(),
 		findFirst: jest.fn(),
+		findMany: jest.fn(),
 		updateMany: jest.fn(),
 		count: jest.fn(),
 	},
+	offer: { findUnique: jest.fn(), update: jest.fn() },
 	user: { findUnique: jest.fn() },
 	$transaction: jest.fn(),
 };
@@ -17,6 +19,7 @@ const emitToOnlineDrivers = jest.fn();
 const issueCoupon = jest.fn();
 const clearTripTimers = jest.fn();
 const scheduleTripTimers = jest.fn();
+const getDriverSeatCapacity = jest.fn();
 
 jest.unstable_mockModule('../../db.js', () => ({ prisma }));
 jest.unstable_mockModule('../../services/notification.service.js', () => ({ sendNotification }));
@@ -24,10 +27,10 @@ jest.unstable_mockModule('../../services/reputation.service.js', () => ({ recalc
 jest.unstable_mockModule('../../socket/index.js', () => ({ emitToOnlineDrivers, emitToUser }));
 jest.unstable_mockModule('../../services/coupon.service.js', () => ({ issueCoupon }));
 jest.unstable_mockModule('../../services/tripLifecycle.service.js', () => ({ clearTripTimers, scheduleTripTimers }));
-jest.unstable_mockModule('../../services/driverCapacity.js', () => ({ getDriverSeatCapacity: jest.fn() }));
+jest.unstable_mockModule('../../services/driverCapacity.js', () => ({ getDriverSeatCapacity }));
 jest.unstable_mockModule('../../services/tripDeadlines.js', () => ({ computeExpiresAt: jest.fn() }));
 
-const { startTrip, endTrip, getActiveTrip } = await import('./trip.controller.js');
+const { startTrip, endTrip, getActiveTrip, getTrips, cancelOffer, getDriverHistory } = await import('./trip.controller.js');
 
 const response = () => {
 	let resolve;
@@ -50,6 +53,7 @@ const response = () => {
 describe('driver trip status events', () => {
 	beforeEach(() => {
 		Object.values(prisma.trip).forEach(mock => mock.mockReset());
+		Object.values(prisma.offer).forEach(mock => mock.mockReset());
 		prisma.user.findUnique.mockReset();
 		prisma.$transaction.mockReset();
 		[
@@ -60,6 +64,7 @@ describe('driver trip status events', () => {
 			issueCoupon,
 			clearTripTimers,
 			scheduleTripTimers,
+			getDriverSeatCapacity,
 		].forEach(mock => mock.mockReset().mockResolvedValue(undefined));
 	});
 
@@ -157,5 +162,64 @@ describe('driver trip status events', () => {
 				},
 			},
 		}));
+	});
+
+	test('returns ASAP trips newest-first before scheduled trips and only excludes active offers', async () => {
+		prisma.user.findUnique.mockResolvedValue({ isOnline: true });
+		getDriverSeatCapacity.mockResolvedValue({ seats: 4, usedSeats: 0 });
+		prisma.trip.findMany
+			.mockResolvedValueOnce([{ id: 'asap-new' }, { id: 'asap-old' }])
+			.mockResolvedValueOnce([{ id: 'scheduled' }]);
+		const { res, next, done } = response();
+
+		getTrips({ user: { id: 'driver-1' } }, res, next);
+		await done;
+
+		expect(res.json).toHaveBeenCalledWith({
+			success: true,
+			data: [{ id: 'asap-new' }, { id: 'asap-old' }, { id: 'scheduled' }],
+		});
+		const asapQuery = prisma.trip.findMany.mock.calls[0][0];
+		expect(asapQuery.where.offers.none).toEqual({
+			driverId: 'driver-1',
+			status: { in: ['PENDING', 'ACCEPTED'] },
+		});
+		expect(asapQuery.orderBy).toEqual([{ createdAt: 'desc' }, { id: 'desc' }]);
+		expect(asapQuery.where.OR).toEqual([
+			{ cancelledByDriverId: null },
+			{ cancelledByDriverId: { not: 'driver-1' } },
+		]);
+		expect(prisma.trip.findMany.mock.calls[1][0].orderBy).toEqual([{ scheduledTime: 'asc' }, { id: 'asc' }]);
+	});
+
+	test('notifies the client when a driver cancels a pending offer', async () => {
+		prisma.offer.findUnique.mockResolvedValue({
+			id: 'offer-1',
+			tripId: 'trip-1',
+			driverId: 'driver-1',
+			status: 'PENDING',
+			trip: { clientId: 'client-1', status: 'PENDING' },
+		});
+		prisma.offer.update.mockResolvedValue({});
+		const { res, next, done } = response();
+
+		cancelOffer({ params: { offerId: 'offer-1' }, user: { id: 'driver-1' } }, res, next);
+		await done;
+
+		expect(emitToUser).toHaveBeenCalledWith('client-1', 'offer:updated', {
+			tripId: 'trip-1',
+			offerId: 'offer-1',
+			status: 'CANCELLED',
+		});
+	});
+
+	test('paginates completed driver history', async () => {
+		prisma.trip.findMany.mockResolvedValue([]);
+		const { res, next, done } = response();
+
+		getDriverHistory({ query: {}, user: { id: 'driver-1' } }, res, next);
+		await done;
+
+		expect(prisma.trip.findMany).toHaveBeenCalledWith(expect.objectContaining({ take: 21 }));
 	});
 });

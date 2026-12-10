@@ -15,9 +15,9 @@ import { getMeRequest } from '../../api/auth.api'
 import { TourTarget, TOUR_IDS } from '../../tour'
 import Toast from '../../shared/components/Toast'
 import { useTabBarSpace } from '../../navigation/useTabBarSpace'
+import { TRIP_DRAFT_STORAGE_KEY, TRIP_DRAFT_VERSION } from './RequestTrip'
 
 const ACTIVE_STATUSES = ['PENDING', 'BOOKED', 'STARTED', 'ONGOING']
-const TRIP_DRAFT_STORAGE_KEY = 'tripDraft'
 
 const statusLabels = {
 	PENDING: 'بانتظار عروض السائقين',
@@ -111,6 +111,7 @@ const ClientHome = () => {
 	const handleEditTrip = async () => {
 		if (!canManageTrip) return
 		await AsyncStorage.setItem(TRIP_DRAFT_STORAGE_KEY, JSON.stringify({
+			version: TRIP_DRAFT_VERSION,
 			startPin: currentTrip.startPin,
 			endPin: currentTrip.endPin,
 			waypoints: currentTrip.waypoints || [],
@@ -157,7 +158,7 @@ const ClientHome = () => {
 					accessibilityLabel='اطلب رحلة جديدة'
 					className='w-full overflow-hidden rounded-3xl p-5'
 					style={{ backgroundColor: colors.primary, ...elevation.floating }}>
-					<View className='flex-row-reverse items-center justify-between gap-4'>
+					<View className='flex-row items-center justify-between gap-4'>
 						<View className='flex-1 items-end'>
 							<Text className='text-2xl font-extrabold text-right' style={{ color: colors.onPrimary }}>فين وجهتك؟</Text>
 							<Text className='mt-1 text-sm text-right' style={{ color: colors.onPrimary, opacity: 0.74 }}>حدد نقطة الوصول واطلب سائق في ثوانٍ</Text>
@@ -167,7 +168,7 @@ const ClientHome = () => {
 						</View>
 					</View>
 					<View
-						className='mt-5 flex-row-reverse items-center justify-center gap-2 rounded-2xl py-3.5'
+						className='mt-5 flex-row items-center justify-center gap-2 rounded-2xl py-3.5'
 						style={{ backgroundColor: colors.overlay }}>
 						<Text style={{ ...theme.typography.subtitle, fontWeight: '800', color: colors.textPrimary }}>ابدأ رحلتك دلوقتي</Text>
 						<Ionicons name='arrow-back-circle' size={21} color={colors.primary} />
@@ -176,8 +177,8 @@ const ClientHome = () => {
 
 				{hasActiveTrip ? (
 					<View className='rounded-3xl p-5 gap-4' style={{ backgroundColor: colors.surface, ...elevation.card }}>
-						<View className='flex-row-reverse items-center justify-between'>
-							<View className='flex-row-reverse items-center gap-2'>
+						<View className='flex-row items-center justify-between'>
+							<View className='flex-row items-center gap-2'>
 								<View className='h-3 w-3 rounded-full' style={{ backgroundColor: colors.primary }} />
 								<Text style={{ ...theme.typography.title, color: colors.textPrimary }}>رحلتك الحالية</Text>
 							</View>
@@ -189,7 +190,7 @@ const ClientHome = () => {
 								{ icon: 'radio-button-on', color: colors.primary, label: 'من', value: currentTrip.startPin?.name || 'نقطة البداية' },
 								{ icon: 'location', color: colors.error, label: 'إلى', value: currentTrip.endPin?.name || 'الوجهة' },
 							].map(item => (
-								<View key={item.label} className='flex-row-reverse items-center gap-3'>
+								<View key={item.label} className='flex-row items-center gap-3'>
 									<Ionicons name={item.icon} size={18} color={item.color} />
 									<View className='flex-1 items-end'>
 										<Text style={{ ...theme.typography.tiny, color: colors.textSecondary }}>{item.label}</Text>
@@ -199,7 +200,7 @@ const ClientHome = () => {
 							))}
 						</View>
 
-						<View className='flex-row-reverse rounded-2xl p-3' style={{ backgroundColor: colors.surfaceElevated }}>
+						<View className='flex-row rounded-2xl p-3' style={{ backgroundColor: colors.surfaceElevated }}>
 							{[
 								['المسافة', currentTrip.route?.distanceKm != null ? `${currentTrip.route.distanceKm} كم` : '—'],
 								['الوقت', currentTrip.route?.durationMin != null ? `${currentTrip.route.durationMin} دقيقة` : '—'],
@@ -214,7 +215,7 @@ const ClientHome = () => {
 						</View>
 
 						{['BOOKED', 'STARTED'].includes(tripStatus) ? (
-							<Pressable onPress={() => navigation.navigate('TripTracking', { trip: currentTrip })} className='flex-row-reverse items-center justify-center gap-2 rounded-2xl py-3' style={{ backgroundColor: colors.primary }}>
+							<Pressable onPress={() => navigation.navigate('TripTracking', { trip: currentTrip })} className='flex-row items-center justify-center gap-2 rounded-2xl py-3' style={{ backgroundColor: colors.primary }}>
 								<Ionicons name='navigate-outline' size={18} color={colors.onPrimary} />
 								<Text style={{ ...theme.typography.subtitle, color: colors.onPrimary }}>تتبع الرحلة</Text>
 							</Pressable>
@@ -222,16 +223,16 @@ const ClientHome = () => {
 
 						{canManageTrip ? (
 							<>
-								<Pressable onPress={() => navigation.navigate('Offers', { tripId: currentTrip.id })} className='flex-row-reverse items-center justify-center gap-2 rounded-2xl py-3' style={{ backgroundColor: colors.primary }}>
+								<Pressable onPress={() => navigation.navigate('Offers', { tripId: currentTrip.id })} className='flex-row items-center justify-center gap-2 rounded-2xl py-3' style={{ backgroundColor: colors.primary }}>
 									<Ionicons name='pricetags-outline' size={19} color={colors.onPrimary} />
 									<Text style={{ ...theme.typography.subtitle, color: colors.onPrimary }}>عرض عروض السائقين</Text>
 								</Pressable>
-								<View className='flex-row-reverse gap-3'>
-									<Pressable onPress={handleEditTrip} className='flex-1 flex-row-reverse items-center justify-center gap-2 rounded-2xl py-3' style={{ backgroundColor: colors.surfaceElevated }}>
+								<View className='flex-row gap-3'>
+									<Pressable onPress={handleEditTrip} className='flex-1 flex-row items-center justify-center gap-2 rounded-2xl py-3' style={{ backgroundColor: colors.surfaceElevated }}>
 										<Ionicons name='create-outline' size={19} color={colors.textPrimary} />
 										<Text style={{ ...theme.typography.subtitle, color: colors.textPrimary }}>تعديل</Text>
 									</Pressable>
-									<Pressable onPress={() => setCancelModalVisible(true)} className='flex-1 flex-row-reverse items-center justify-center gap-2 rounded-2xl py-3' style={{ backgroundColor: colors.errorMuted }}>
+									<Pressable onPress={() => setCancelModalVisible(true)} className='flex-1 flex-row items-center justify-center gap-2 rounded-2xl py-3' style={{ backgroundColor: colors.errorMuted }}>
 										<Ionicons name='trash-outline' size={19} color={colors.error} />
 										<Text style={{ ...theme.typography.subtitle, color: colors.error }}>حذف</Text>
 									</Pressable>
@@ -251,14 +252,14 @@ const ClientHome = () => {
 
 					<TourTarget tourId={TOUR_IDS.APP_GLOBAL} targetId='leaderboard' asChild>
 						<View className='rounded-3xl p-4 w-full' style={{ backgroundColor: colors.surface, ...elevation.card }}>
-					<View className='mb-3 flex-row-reverse items-center justify-between'>
+					<View className='mb-3 flex-row items-center justify-between'>
 						<Text className='font-bold text-lg' style={{ color: colors.textPrimary }}>الأكثر نشاطًا هذا الأسبوع</Text>
 						<Ionicons name='trophy-outline' size={20} color={colors.warning} />
 					</View>
 					{loadingLeaderboard ? <View className='items-center justify-center py-6'><ActivityIndicator color={colors.primary} /></View> : leaderboardError ? (
-						<View className='flex-row-reverse items-center justify-between gap-3 py-2'>
+						<View className='flex-row items-center justify-between gap-3 py-2'>
 							<Text className='text-sm flex-1 text-right' style={{ color: colors.textSecondary }}>{leaderboardError}</Text>
-							<Pressable onPress={() => loadLeaderboard()} className='flex-row-reverse items-center gap-1 rounded-xl px-3 py-2' style={{ backgroundColor: colors.primaryMuted }}><Ionicons name='refresh' size={16} color={colors.primary} /><Text className='text-xs font-bold' style={{ color: colors.primary }}>إعادة المحاولة</Text></Pressable>
+							<Pressable onPress={() => loadLeaderboard()} className='flex-row items-center gap-1 rounded-xl px-3 py-2' style={{ backgroundColor: colors.primaryMuted }}><Ionicons name='refresh' size={16} color={colors.primary} /><Text className='text-xs font-bold' style={{ color: colors.primary }}>إعادة المحاولة</Text></Pressable>
 						</View>
 					) : leaderboard.length ? <View className='gap-3'>{leaderboard.slice(0, 5).map(item => {
 						const rankColor = item.rank === 1 ? colors.warning : item.rank === 2 ? colors.textSecondary : item.rank === 3 ? colors.error : colors.primary
@@ -287,7 +288,7 @@ const ClientHome = () => {
 						<View className='h-14 w-14 self-center items-center justify-center rounded-full' style={{ backgroundColor: colors.errorMuted }}><Ionicons name='trash-outline' size={25} color={colors.error} /></View>
 						<View className='gap-2'><Text className='text-center' style={{ ...theme.typography.title, color: colors.textPrimary }}>حذف طلب الرحلة؟</Text><Text className='text-center' style={{ ...theme.typography.body, color: colors.textSecondary }}>سيتم إلغاء الطلب ولن يتمكن السائقون من تقديم عروض عليه.</Text></View>
 						{tripActionError ? <Text className='text-center' style={{ ...theme.typography.caption, color: colors.error }}>{tripActionError}</Text> : null}
-						<View className='flex-row-reverse gap-3'>
+						<View className='flex-row gap-3'>
 							<Pressable disabled={cancelling} onPress={handleCancelTrip} className='flex-1 items-center justify-center rounded-2xl py-3.5' style={{ backgroundColor: colors.error }}>{cancelling ? <ActivityIndicator color={colors.onPrimary} /> : <Text style={{ ...theme.typography.subtitle, color: colors.onPrimary }}>تأكيد الحذف</Text>}</Pressable>
 							<Pressable disabled={cancelling} onPress={() => setCancelModalVisible(false)} className='flex-1 items-center justify-center rounded-2xl py-3.5' style={{ backgroundColor: colors.surface, borderColor: colors.border, borderWidth: theme.borderWidths.subtle }}><Text style={{ ...theme.typography.subtitle, color: colors.textPrimary }}>رجوع</Text></Pressable>
 						</View>

@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { ActivityIndicator, Image, Keyboard, Pressable, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import BackIcon from '../../shared/components/BackIcon';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import * as ImagePicker from 'expo-image-picker';
 import { sendSupportMessageRequest } from '../../api/support.api';
@@ -63,11 +64,11 @@ export default function Support({ navigation }) {
   };
 
   return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: colors.background }}>
+    <SafeAreaView edges={['top', 'left', 'right']} style={{ flex: 1, backgroundColor: colors.background }}>
       <View style={{ flex: 1 }}>
         <KeyboardScreen contentContainerStyle={{ padding: 20, paddingBottom: 108 }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 24 }}>
-          <Pressable onPress={() => { Keyboard.dismiss(); navigation.goBack(); }}><Ionicons name='arrow-back' size={25} color={colors.textPrimary} /></Pressable>
+          <Pressable onPress={() => { Keyboard.dismiss(); navigation.goBack(); }}><BackIcon size={25} color={colors.textPrimary} /></Pressable>
           <Text style={{ color: colors.textPrimary, fontSize: 23, fontWeight: '800' }}>المساعدة والدعم</Text>
         </View>
         <View style={{ ...theme.components.card, padding: 20, gap: 14 }}>
@@ -87,7 +88,7 @@ export default function Support({ navigation }) {
           {attachment ? (
             <View style={{ position: 'relative', alignSelf: 'stretch' }}>
               <Image source={{ uri: attachment.uri }} style={{ width: '100%', height: 150, borderRadius: 14 }} resizeMode='cover' />
-              <Pressable onPress={() => setAttachment(null)} style={{ position: 'absolute', top: 8, left: 8, width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.backdrop }}>
+              <Pressable onPress={() => setAttachment(null)} style={{ position: 'absolute', top: 8, start: 8, width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.backdrop }}>
                 <Ionicons name='close' size={20} color={colors.onPrimary} />
               </Pressable>
             </View>

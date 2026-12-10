@@ -215,9 +215,11 @@ model Trip {
   appliedCoupon       Coupon?    @relation("TripAppliedCoupon", fields: [appliedCouponId], references: [id])
   redeemedCoupon      Coupon?    @relation("CouponRedeemedTrip")
   paymentMethod       String     @default("CASH")
+  vehicleCategory     String?
   ridersCount         Int        @default(1)
   customerNote        String?
   scheduledTime       DateTime?
+  acceptedAt          DateTime?
   expiresAt           DateTime?
   pickupDistanceM     Float?
   farFromPickupNote   String?

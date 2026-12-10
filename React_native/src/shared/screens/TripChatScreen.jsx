@@ -10,6 +10,7 @@ import {
   View,
 } from 'react-native';
 import { KeyboardAvoidingView, useKeyboardState } from 'react-native-keyboard-controller';
+import BackIcon from '../components/BackIcon';
 import { useDispatch, useSelector } from 'react-redux';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -151,9 +152,9 @@ export default function TripChatScreen({ route, navigation }) {
 
   return (
     <KeyboardAvoidingView behavior='padding' style={{ flex: 1, backgroundColor: colors.background }}>
-      <View style={{ flexDirection: 'row-reverse', alignItems: 'center', gap: 10, paddingHorizontal: 14, paddingVertical: 10, borderBottomColor: colors.divider, borderBottomWidth: theme.borderWidths.subtle }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 14, paddingVertical: 10, borderBottomColor: colors.divider, borderBottomWidth: theme.borderWidths.subtle }}>
         <Pressable onPress={() => navigation.goBack()} accessibilityRole='button' accessibilityLabel='رجوع' style={{ width: 40, height: 40, alignItems: 'center', justifyContent: 'center', borderRadius: 20, backgroundColor: colors.surfaceElevated }}>
-          <Ionicons name='arrow-forward' size={20} color={colors.textPrimary} />
+          <BackIcon size={20} color={colors.textPrimary} />
         </Pressable>
         {otherParty.avatar ? (
           <Image source={{ uri: otherParty.avatar }} style={{ width: 42, height: 42, borderRadius: 21, backgroundColor: colors.surfaceElevated }} />
@@ -173,7 +174,7 @@ export default function TripChatScreen({ route, navigation }) {
         ) : null}
       </View>
       {loadError || sendError ? (
-        <View style={{ flexDirection: 'row-reverse', alignItems: 'center', gap: 8, marginHorizontal: 12, marginTop: 10, padding: 10, borderRadius: theme.radius.md, backgroundColor: colors.errorMuted }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginHorizontal: 12, marginTop: 10, padding: 10, borderRadius: theme.radius.md, backgroundColor: colors.errorMuted }}>
           <Ionicons name='alert-circle-outline' size={18} color={colors.error} />
           <Text style={{ ...theme.typography.caption, color: colors.error, flex: 1, textAlign: 'right' }}>{sendError || loadError}</Text>
           <Pressable onPress={() => { setSendError(''); dispatch(clearChatError()); }} hitSlop={8}>
@@ -198,7 +199,6 @@ export default function TripChatScreen({ route, navigation }) {
         }}
         style={{ flex: 1 }}
         contentContainerStyle={{ flexGrow: 1, padding: 14, gap: 10, justifyContent: messages.length ? 'flex-start' : 'center' }}
-        keyboardDismissMode='interactive'
         keyboardShouldPersistTaps='handled'
         onContentSizeChange={() => listRef.current?.scrollToEnd?.({ animated: true })}
         ListEmptyComponent={loadingMessages ? (
@@ -215,7 +215,7 @@ export default function TripChatScreen({ route, navigation }) {
 
       <View style={{ paddingHorizontal: 14, paddingTop: 10, paddingBottom: keyboardVisible ? 8 : insets.bottom + 8, backgroundColor: colors.background, borderTopColor: colors.divider, borderTopWidth: theme.borderWidths.subtle }}>
         {canSend ? (
-          <View style={{ flexDirection: 'row-reverse', alignItems: 'flex-end', gap: 8, padding: 10, borderRadius: theme.radius.lg, backgroundColor: colors.surface, borderColor: colors.border, borderWidth: theme.borderWidths.subtle }}>
+          <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 8, padding: 10, borderRadius: theme.radius.lg, backgroundColor: colors.surface, borderColor: colors.border, borderWidth: theme.borderWidths.subtle }}>
             <AppTextField
               kind='text'
               value={content}

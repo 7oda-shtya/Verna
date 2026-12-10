@@ -38,7 +38,7 @@ export default function Toast({ message, visible = Boolean(message), onHide, dur
         top: 56,
         alignSelf: 'center',
         maxWidth: '92%',
-        flexDirection: 'row-reverse',
+        flexDirection: 'row',
         alignItems: 'center',
         gap: 8,
         paddingHorizontal: 18,

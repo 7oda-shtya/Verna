@@ -3,6 +3,7 @@ import { ActivityIndicator, Image, Keyboard, Pressable, Text, View } from 'react
 import { useNavigation, useRoute } from '@react-navigation/native';
 import { useDispatch, useSelector } from 'react-redux';
 import { Ionicons } from '@expo/vector-icons';
+import BackIcon from '../components/BackIcon';
 import AppTextField from '../components/AppTextField';
 import KeyboardScreen from '../components/KeyboardScreen';
 import KeyboardStickyCard from '../components/KeyboardStickyCard';
@@ -205,9 +206,9 @@ export default function TripRatingScreen() {
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.background }}>
-      <View style={{ flexDirection: 'row-reverse', alignItems: 'center', gap: 12, paddingHorizontal: 18, paddingTop: 16, paddingBottom: 12 }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 18, paddingTop: 16, paddingBottom: 12 }}>
         <Pressable onPress={() => (hasRated ? finishAfterExistingRating() : navigation.goBack())} accessibilityRole='button' accessibilityLabel='رجوع' style={{ width: 42, height: 42, borderRadius: 21, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surfaceElevated }}>
-          <Ionicons name='arrow-forward' size={20} color={colors.textPrimary} />
+          <BackIcon size={20} color={colors.textPrimary} />
         </Pressable>
         <Text style={{ ...theme.typography.title, color: colors.textPrimary }}>تقييم الرحلة</Text>
       </View>
@@ -231,7 +232,7 @@ export default function TripRatingScreen() {
         <>
           <KeyboardScreen style={{ flex: 1 }} contentContainerStyle={{ flexGrow: 1, gap: 14, padding: 16, paddingBottom: 24 }} keyboardShouldPersistTaps='handled'>
             <View style={{ padding: 16, gap: 14, borderRadius: 22, backgroundColor: colors.surface, borderColor: colors.border, borderWidth: theme.borderWidths.subtle, ...theme.shadows.card }}>
-              <View style={{ flexDirection: 'row-reverse', alignItems: 'center', gap: 12 }}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
                 <View style={{ width: 58, height: 58, borderRadius: 29, overflow: 'hidden', alignItems: 'center', justifyContent: 'center', backgroundColor: colors.primaryMuted }}>
                   {otherParty.avatar ? (
                     <Image source={{ uri: otherParty.avatar }} style={{ width: 58, height: 58 }} />
@@ -247,18 +248,18 @@ export default function TripRatingScreen() {
               </View>
 
               <View style={{ gap: 8, paddingTop: 12, borderTopColor: colors.divider, borderTopWidth: theme.borderWidths.subtle }}>
-                <View style={{ flexDirection: 'row-reverse', alignItems: 'center', gap: 8 }}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
                   <Ionicons name='radio-button-on' size={17} color={colors.primary} />
                   <Text numberOfLines={1} style={{ flex: 1, color: colors.textPrimary, textAlign: 'right', fontWeight: '700' }}>{startName}</Text>
                 </View>
-                <View style={{ flexDirection: 'row-reverse', alignItems: 'center', gap: 8 }}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
                   <Ionicons name='location' size={17} color={colors.error} />
                   <Text numberOfLines={1} style={{ flex: 1, color: colors.textPrimary, textAlign: 'right', fontWeight: '700' }}>{endName}</Text>
                 </View>
               </View>
 
               {tripItems.length ? (
-                <View style={{ flexDirection: 'row-reverse', flexWrap: 'wrap', gap: 8 }}>
+                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
                   {tripItems.map(item => (
                     <View key={item.label} style={{ paddingHorizontal: 10, paddingVertical: 7, borderRadius: 12, backgroundColor: colors.surfaceElevated }}>
                       <Text style={{ color: colors.textSecondary, fontSize: 11 }}>{item.label}: {item.value}</Text>
@@ -269,7 +270,7 @@ export default function TripRatingScreen() {
             </View>
 
             <View style={{ padding: 16, gap: 14, borderRadius: 22, backgroundColor: colors.surface, borderColor: colors.border, borderWidth: theme.borderWidths.subtle, ...theme.shadows.card }}>
-              <View style={{ flexDirection: 'row-reverse', alignItems: 'center', gap: 8 }}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
                 <Ionicons name='star' size={20} color={colors.rating} />
                 <Text style={{ ...theme.typography.title, color: colors.textPrimary }}>تقييم الرحلة</Text>
               </View>
@@ -294,7 +295,7 @@ export default function TripRatingScreen() {
             </View>
 
             <View style={{ padding: 16, gap: 14, borderRadius: 22, backgroundColor: colors.surface, borderColor: colors.border, borderWidth: theme.borderWidths.subtle, ...theme.shadows.card }}>
-              <View style={{ flexDirection: 'row-reverse', alignItems: 'center', gap: 8 }}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
                 <Ionicons name='flag-outline' size={19} color={colors.error} />
                 <Text style={{ ...theme.typography.title, color: colors.textPrimary }}>الإبلاغ عن مشكلة</Text>
               </View>
@@ -302,7 +303,7 @@ export default function TripRatingScreen() {
                 <Text style={{ color: colors.success, textAlign: 'right', fontWeight: '700' }}>تم إرسال بلاغك {existingReport?.status ? `· ${existingReport.status}` : ''}</Text>
               ) : (
                 <>
-                  <View style={{ flexDirection: 'row-reverse', flexWrap: 'wrap', gap: 8 }}>
+                  <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
                     {REPORT_REASONS.map(item => (
                       <Pressable key={item} onPress={() => setReason(item)} style={{
                         paddingHorizontal: 12, paddingVertical: 9, borderRadius: 14,

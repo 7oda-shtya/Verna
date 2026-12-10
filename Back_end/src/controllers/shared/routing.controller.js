@@ -19,7 +19,7 @@ export const getRoute = catchAsync(async (req, res) => {
 	const { points } = req.body;
 
 	if (!points || points.length < 2) {
-		throw new ApiError(400, 'points array with at least 2 points is required');
+		throw new ApiError(400, 'يجب إرسال مصفوفة نقاط تحتوي على نقطتين على الأقل');
 	}
 
 	const cacheKey = routeCacheKey(points)
@@ -35,7 +35,7 @@ export const getRoute = catchAsync(async (req, res) => {
 	const osrmData = await osrmRes.json();
 
 	if (osrmData.code !== 'Ok') {
-		throw new ApiError(502, 'Failed to calculate route');
+		throw new ApiError(502, 'تعذر حساب مسار الرحلة');
 	}
 
 	const route = osrmData.routes[0];

@@ -63,7 +63,7 @@ const SearchBox = ({ active, onSelect }) => {
 						style={{ ...theme.typography.body }}
 					/>
 					{loading && (
-						<ActivityIndicator size='small' color={colors.primary} className='absolute left-3' />
+						<ActivityIndicator size='small' color={colors.primary} style={{ position: 'absolute', start: 12 }} />
 					)}
 				</View>
 
@@ -114,7 +114,7 @@ const PickerRow = ({ dotColor, placeholder, name, isActive, onPick, onSelect, on
 const TripPickerPanel = ({
 	startPin, endPin, waypointPins, pickTarget, activeWaypointIndex, tourId,
 	onPickStart, onPickEnd, onPickWaypoint, onAddNewWaypoint, onDeleteWaypoint,
-	onSelectStart, onSelectEnd, onSelectWaypoint, canAddWaypoint = true,
+	onSelectStart, onSelectEnd, onSelectWaypoint, onClearDraft, canAddWaypoint = true,
 }) => {
 	// نستخدم هذا لرسم خط منقط يربط بصرياً بين نقطة الانطلاق ونقطة الوصول
 	const [startDotY, setStartDotY] = useState(null)
@@ -125,18 +125,18 @@ const TripPickerPanel = ({
 	const showConnector = startDotY != null && endDotY != null
 
 	return (
-		<View className='absolute top-16 left-24 right-24 rounded-2xl overflow-hidden shadow-lg z-10' style={theme.components.cardElevated}>
+		<View style={[{ position: 'absolute', top: 64, start: 96, end: 96, borderRadius: 16, overflow: 'hidden', zIndex: 10 }, theme.components.cardElevated]}>
 			<View className='relative'>
 				{showConnector && (
 					<View
 						pointerEvents='none'
 						style={{
 							position: 'absolute',
-							left: 12 + 4 - 1,
+							start: 12 + 4 - 1,
 							top: startDotY,
 							height: Math.max(endDotY - startDotY, 0),
 							width: 0,
-							borderLeftWidth: 2,
+							borderStartWidth: 2,
 							borderStyle: 'dashed',
 							borderColor: colors.borderFocused,
 						}}
@@ -196,6 +196,16 @@ const TripPickerPanel = ({
 					<Text style={{ ...theme.typography.body, color: colors.info }}>إضافة نقطة وسيطة</Text>
 				</Pressable>
 			)}
+			{onClearDraft ? (
+				<Pressable
+					onPress={onClearDraft}
+					className='flex-row items-center justify-center gap-2 py-2.5'
+					style={{ borderTopColor: colors.divider, borderTopWidth: theme.borderWidths.subtle }}
+				>
+					<Ionicons name='trash-outline' size={15} color={colors.error} />
+					<Text style={{ ...theme.typography.caption, color: colors.error, fontWeight: '700' }}>مسح المسودة</Text>
+				</Pressable>
+			) : null}
 		</View>
 	)
 }

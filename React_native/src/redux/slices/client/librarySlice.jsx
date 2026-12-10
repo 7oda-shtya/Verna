@@ -16,6 +16,11 @@ const librarySlice = createSlice({
       state.tripHistory = action.payload || []
       state.historyLoaded = true
     },
+    appendTripHistory: (state, action) => {
+      const knownIds = new Set(state.tripHistory.map(trip => trip.id))
+      state.tripHistory.push(...(action.payload || []).filter(trip => !knownIds.has(trip.id)))
+      state.historyLoaded = true
+    },
     setFavorites: (state, action) => {
       state.savedPlaces = action.payload?.places || []
       state.savedTrips = action.payload?.trips || []
@@ -52,6 +57,7 @@ const librarySlice = createSlice({
 
 export const {
   setTripHistory,
+  appendTripHistory,
   setFavorites,
   setSavedPlaces,
   setSavedTrips,

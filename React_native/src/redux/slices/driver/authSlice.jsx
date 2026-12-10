@@ -121,14 +121,30 @@ const initialState = {
   rechargeRequests: [], rechargeRequestsLoaded: false,
 };
 
+const CLIENT_INFO_KEYS = new Set([
+  'id', 'name', 'phone', 'email', 'role', 'avatar', 'wallet', 'username', 'avgRating', 'accountStatus',
+  'isPhoneVerified', 'referralCode', 'createdAt', 'car', 'driverLicense', 'nationalIdFront', 'nationalIdBack',
+  'isOnline', 'reputationScore', 'reputationLabel', 'reputationUpdatedAt', 'reputationCompletedTrips',
+  'reputationCancelledTrips', 'reputationAcceptedReports', 'isBanned', 'banReason', 'banStartAt', 'banEndAt',
+  'reputationBanEndAt', 'rapidCancelBanEndAt',
+]);
+
 const applyUser = (state, user) => Object.assign(state, normalizeDriverUser(user));
+const applyClientInfo = (state, user) => {
+  const normalized = normalizeDriverUser(user || {});
+  Object.entries(normalized).forEach(([key, value]) => {
+    if (CLIENT_INFO_KEYS.has(key)) state[key] = value;
+  });
+  state.isDriverPendingReview = normalized.isDriverPendingReview;
+  state.isDriverRejected = normalized.isDriverRejected;
+};
 
 const authSlice = createSlice({
   name: 'auth',
   initialState,
   reducers: {
     // This name deliberately matches the client slice so shared action creators keep working.
-    updateClientInfo: (state, action) => applyUser(state, { ...state, ...action.payload }),
+    updateClientInfo: (state, action) => applyClientInfo(state, action.payload),
     clearAuthError: state => { state.error = null; },
     setRechargeRequests: (state, action) => { state.rechargeRequests = action.payload; state.rechargeRequestsLoaded = true; },
     addRechargeRequest: (state, action) => { state.rechargeRequests.unshift(action.payload); state.rechargeRequestsLoaded = true; },

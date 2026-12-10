@@ -119,12 +119,23 @@ const initialState = {
   rechargeRequestsLoaded: false,
 };
 
+const CLIENT_INFO_KEYS = new Set([
+  'id', 'name', 'phone', 'email', 'role', 'avatar', 'homeAddress', 'officeAddress', 'old',
+  'wallet', 'username', 'avgRating', 'accountStatus', 'isPhoneVerified', 'referralCode', 'createdAt',
+  'isOnline', 'reputationScore', 'reputationLabel', 'reputationUpdatedAt', 'reputationCompletedTrips',
+  'reputationCancelledTrips', 'reputationAcceptedReports', 'isBanned', 'banReason', 'banStartAt',
+  'banEndAt', 'reputationBanEndAt', 'rapidCancelBanEndAt', 'car', 'driverLicense',
+  'nationalIdFront', 'nationalIdBack',
+]);
+
 const authSlice = createSlice({
   name: 'auth',
   initialState,
   reducers: {
     updateClientInfo: (state, action) => {
-      Object.assign(state, action.payload);
+      Object.entries(action.payload || {}).forEach(([key, value]) => {
+        if (CLIENT_INFO_KEYS.has(key)) state[key] = value;
+      });
     },
     clearAuthError: state => {
       state.error = null;

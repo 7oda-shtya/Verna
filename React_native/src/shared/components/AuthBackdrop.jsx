@@ -40,7 +40,7 @@ export default function AuthBackdrop({ children }) {
 					{
 						position: 'absolute',
 						top: -110,
-						right: -95,
+						start: -95,
 						width: 300,
 						height: 300,
 						borderRadius: 150,
@@ -56,7 +56,7 @@ export default function AuthBackdrop({ children }) {
 					{
 						position: 'absolute',
 						bottom: -150,
-						left: -110,
+						end: -110,
 						width: 340,
 						height: 340,
 						borderRadius: 170,

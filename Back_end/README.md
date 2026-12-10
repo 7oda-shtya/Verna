@@ -8,6 +8,13 @@ The GitHub Actions workflow packages `node_modules` with the deployment artifact
 
 `TRIP_TIMING_SCALE` is for development/testing only. Leave it unset in production.
 
+Trip expiration and reminder timers currently run in the application process. This supports a
+single backend instance only; running multiple instances can duplicate timer notifications and
+leave timer ownership dependent on which process handled a request. To scale horizontally, move
+delayed trip jobs to a durable shared job queue (for example, enqueue/cancel jobs when trip state
+changes, and have workers claim due jobs with guarded database transitions) instead of relying on
+the in-process timers and hourly rehydration.
+
 KYC Cloudinary URLs currently use the non-expiring signed-URL fallback because the account auth-token key is not configured. Do not rely on these URLs expiring after 10 minutes.
 
 ## Release checklist

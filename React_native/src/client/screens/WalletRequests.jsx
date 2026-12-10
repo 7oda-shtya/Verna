@@ -3,6 +3,7 @@ import { ActivityIndicator, Keyboard, Pressable, Text, View } from 'react-native
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Animated from 'react-native-reanimated';
 import { Ionicons } from '@expo/vector-icons';
+import BackIcon from '../../shared/components/BackIcon'
 import { useDispatch, useSelector } from 'react-redux';
 import { getWalletRequests, submitRechargeRequest, submitWithdrawalRequest } from '../../api/wallet.api';
 import { useTheme } from '../../theme/useTheme';
@@ -121,9 +122,9 @@ export default function WalletRequests({ navigation }) {
   };
 
   return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: colors.background }}>
+    <SafeAreaView edges={['top', 'bottom', 'left', 'right']} style={{ flex: 1, backgroundColor: colors.background }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', padding: 16, gap: 12 }}>
-        <Pressable onPress={() => { Keyboard.dismiss(); navigation.goBack(); }}><Ionicons name='arrow-back' size={25} color={colors.textPrimary} /></Pressable>
+        <Pressable onPress={() => { Keyboard.dismiss(); navigation.goBack(); }}><BackIcon size={25} color={colors.textPrimary} /></Pressable>
         <Text style={{ color: colors.textPrimary, fontSize: 22, fontWeight: '800' }}>إدارة المحفظة</Text>
       </View>
       <KeyboardScreen
@@ -153,7 +154,7 @@ export default function WalletRequests({ navigation }) {
             <Text style={{ color: colors.textPrimary, fontSize: 18, fontWeight: '800', marginTop: 8 }}>طلب سحب</Text>
             <AppTextField kind='amount' value={withdrawalAmount} onChangeText={setWithdrawalAmount} placeholder='مبلغ السحب' />
             <Pressable onPress={() => setWithdrawalAmount(String(wallet || 0))} style={{ alignSelf: 'flex-end', paddingVertical: 5 }}><Text style={{ color: colors.primary, fontWeight: '700' }}>اسحب كل الرصيد</Text></Pressable>
-            <View style={{ flexDirection: 'row-reverse', flexWrap: 'wrap', gap: 8 }}>
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
               {Object.entries(withdrawalLabels).map(([method, label]) => <Pressable key={method} onPress={() => setWithdrawalMethod(method)} style={{ paddingHorizontal: 10, paddingVertical: 8, borderRadius: 12, backgroundColor: withdrawalMethod === method ? colors.primaryMuted : colors.surfaceElevated, borderColor: withdrawalMethod === method ? colors.primary : colors.border, borderWidth: 1 }}><Text style={{ color: withdrawalMethod === method ? colors.primary : colors.textSecondary, fontSize: 12 }}>{label}</Text></Pressable>)}
             </View>
             <AppTextField kind={withdrawalMethod === 'BANK_ACCOUNT' ? 'text' : 'phone'} value={destinationDetails} onChangeText={setDestinationDetails} placeholder={destinationPlaceholders[withdrawalMethod]} />

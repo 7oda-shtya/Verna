@@ -1,6 +1,6 @@
 import { prisma } from '../db.js';
 import { sendNotification } from './notification.service.js';
-import { cancelMissedScheduledTrip, cancelPendingTrip } from '../jobs/tripExpiration.job.js';
+import { cancelMissedAsapTrip, cancelMissedScheduledTrip, cancelPendingTrip } from '../jobs/tripExpiration.job.js';
 import {
 	ASAP_TRIP_EXPIRY_MS,
 	ASAP_TRIP_WARNING_MS,
@@ -18,7 +18,7 @@ function getExpiryAt(trip) {
 	return trip.expiresAt ?? computeExpiresAt({
 		status: trip.status,
 		scheduledTime: trip.scheduledTime,
-		baseTime: trip.createdAt,
+		baseTime: trip.acceptedAt ?? trip.createdAt,
 	});
 }
 
@@ -56,9 +56,7 @@ function setTimer(tripId, timerRecord, kind, index, targetAt, expectedDeadline, 
 				const trip = await prisma.trip.findUnique({ where: { id: tripId } });
 				if (!trip) return;
 				const expectedStatus = kind === 'reminder' ? 'BOOKED' : 'PENDING';
-				if (kind === 'expire' && trip.status === 'BOOKED') {
-					if (trip.scheduledTime == null) return;
-				} else if (trip.status !== expectedStatus) return;
+				if (!(kind === 'expire' && trip.status === 'BOOKED') && trip.status !== expectedStatus) return;
 
 				const currentDeadline = getExpiryAt(trip);
 				if (!currentDeadline || Math.abs(currentDeadline.getTime() - expectedDeadline.getTime()) > 1000) return;
@@ -89,9 +87,17 @@ async function expireTrip(trip, expectedDeadline) {
 		if (cancelled) clearTripTimers(trip.id);
 		return;
 	}
-	if (trip.status === 'BOOKED' && trip.scheduledTime != null) {
-		const cancelled = await cancelMissedScheduledTrip(trip);
-		if (cancelled) clearTripTimers(trip.id);
+	if (trip.status === 'BOOKED') {
+		const handled = trip.scheduledTime == null
+			? await cancelMissedAsapTrip(trip)
+			: await cancelMissedScheduledTrip(trip);
+		if (handled) {
+			clearTripTimers(trip.id);
+			if (trip.scheduledTime == null) {
+				const reopenedTrip = await prisma.trip.findUnique({ where: { id: trip.id } });
+				if (reopenedTrip) scheduleTripTimers(reopenedTrip);
+			}
+		}
 	}
 }
 
@@ -130,8 +136,6 @@ export function clearTripTimers(tripId) {
 export function scheduleTripTimers(trip) {
 	clearTripTimers(trip.id);
 	if (!['PENDING', 'BOOKED'].includes(trip.status)) return;
-	if (trip.status === 'BOOKED' && trip.scheduledTime == null) return;
-
 	const deadline = getExpiryAt(trip);
 	if (!deadline) return;
 	const timerRecord = { warn: null, expire: null, reminders: [] };
@@ -159,7 +163,7 @@ export async function rehydrateTripTimers() {
 			where: {
 				OR: [
 					{ status: 'PENDING' },
-					{ status: 'BOOKED', scheduledTime: { not: null } },
+					{ status: 'BOOKED' },
 				],
 			},
 		});

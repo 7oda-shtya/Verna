@@ -78,7 +78,7 @@ const Notifications = () => {
 	const renderNotificationItem = ({ item }) => (
 		<Pressable
 			onPress={() => handleNotificationPress(item)}
-			className='rounded-2xl p-4 mb-3 flex-row-reverse items-start gap-3'
+			className='rounded-2xl p-4 mb-3 flex-row items-start gap-3'
 			style={{
 				backgroundColor: item.read ? colors.surface : colors.primaryMuted,
 				...elevation.card,
@@ -93,7 +93,7 @@ const Notifications = () => {
 				<Text numberOfLines={3} className='text-xs mb-2' style={{ color: colors.textSecondary }}>
 					{item.body}
 				</Text>
-				<View className='flex-row-reverse items-center gap-2'>
+				<View className='flex-row items-center gap-2'>
 					{!item.read && (
 						<View className='h-2 w-2 rounded-full' style={{ backgroundColor: colors.primary }} />
 					)}
@@ -122,7 +122,7 @@ const Notifications = () => {
 		<View className='flex-1' style={{ backgroundColor: colors.background }}>
 			<Header />
 			<View className='flex-1 px-4 pt-4'>
-				<View className='flex-row-reverse items-center justify-between mb-4'>
+				<View className='flex-row items-center justify-between mb-4'>
 					<Text className='text-xl font-bold' style={{ color: colors.textPrimary }}>
 						الإخطارات
 					</Text>
@@ -149,7 +149,7 @@ const Notifications = () => {
 							<Text style={{ color: colors.textSecondary }}>{error}</Text>
 							<Pressable
 								onPress={() => loadNotifications({ refresh: true })}
-								className='flex-row-reverse items-center gap-2 rounded-xl px-4 py-2'
+								className='flex-row items-center gap-2 rounded-xl px-4 py-2'
 								style={{ backgroundColor: colors.primaryMuted }}>
 								<Ionicons name='refresh' size={16} color={colors.primary} />
 								<Text className='text-sm font-bold' style={{ color: colors.primary }}>

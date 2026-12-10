@@ -35,7 +35,7 @@ export const cancelOffer = createAsyncThunk('driverTrip/cancelOffer', async (off
 
 const tripSlice = createSlice({
   name: 'driverTrip',
-  initialState: { availableTrips: [], offers: [], activeTrip: null, activeTripLoaded: false, activeTripLoading: false, activeTripError: null, loading: false, error: null },
+  initialState: { availableTrips: [], socketTripIds: [], offers: [], activeTrip: null, activeTripLoaded: false, activeTripLoading: false, activeTripError: null, loading: false, error: null },
   reducers: {
     setActiveTrip: (state, action) => {
       const known = state.availableTrips.find(trip => trip.id === action.payload?.id) || state.offers.find(offer => offer.tripId === action.payload?.id)?.trip;
@@ -51,14 +51,23 @@ const tripSlice = createSlice({
       const index = state.availableTrips.findIndex(item => item.id === trip.id);
       if (index === -1) state.availableTrips.unshift(trip);
       else state.availableTrips[index] = { ...state.availableTrips[index], ...trip };
+      if (!state.socketTripIds.includes(trip.id)) state.socketTripIds.push(trip.id);
     },
     removeAvailableTrip: (state, action) => {
       state.availableTrips = state.availableTrips.filter(trip => trip.id !== action.payload);
+      state.socketTripIds = state.socketTripIds.filter(id => id !== action.payload);
     },
   },
   extraReducers: builder => builder
     .addCase(fetchAvailableTrips.pending, state => { state.loading = true; state.error = null; })
-    .addCase(fetchAvailableTrips.fulfilled, (state, action) => { state.loading = false; state.availableTrips = action.payload; })
+    .addCase(fetchAvailableTrips.fulfilled, (state, action) => {
+      state.loading = false;
+      const refreshed = new Map(action.payload.map(trip => [trip.id, trip]));
+      state.availableTrips.filter(trip => state.socketTripIds.includes(trip.id)).forEach(trip => {
+        if (!refreshed.has(trip.id)) refreshed.set(trip.id, trip);
+      });
+      state.availableTrips = [...refreshed.values()];
+    })
     .addCase(fetchAvailableTrips.rejected, (state, action) => { state.loading = false; state.error = action.payload; })
     .addCase(fetchActiveTrip.pending, state => { state.activeTripLoading = true; state.activeTripError = null; })
     .addCase(fetchActiveTrip.fulfilled, (state, action) => {
@@ -81,6 +90,7 @@ const tripSlice = createSlice({
       if (index === -1) state.offers.unshift(savedOffer);
       else state.offers[index] = { ...state.offers[index], ...savedOffer };
       state.availableTrips = state.availableTrips.filter(trip => trip.id !== action.payload.tripId);
+      state.socketTripIds = state.socketTripIds.filter(id => id !== action.payload.tripId);
     })
     .addCase(makeOffer.rejected, (state, action) => { state.error = action.payload; })
     .addCase(cancelOffer.fulfilled, (state, action) => {

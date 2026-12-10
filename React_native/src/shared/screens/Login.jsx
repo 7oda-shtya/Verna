@@ -82,7 +82,7 @@ export default function Login({ navigation, route }) {
 	};
 
 	return (
-		<SafeAreaView style={{ flex: 1, backgroundColor: theme.colors.background }}>
+		<SafeAreaView edges={['top', 'bottom', 'left', 'right']} style={{ flex: 1, backgroundColor: theme.colors.background }}>
 			<StatusBar style={theme.statusBarStyle} />
 			<Pressable
 				className='absolute top-16 left-4 z-20 flex-row items-center gap-1 rounded-full px-3 py-2'

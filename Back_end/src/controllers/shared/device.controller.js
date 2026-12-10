@@ -5,7 +5,7 @@ import { Expo } from 'expo-server-sdk';
 
 export const registerDeviceToken = catchAsync(async (req, res) => {
   const { token } = req.body;
-  if (!Expo.isExpoPushToken(token)) throw new ApiError(400, 'Expo push token غير صالح');
+  if (!Expo.isExpoPushToken(token)) throw new ApiError(400, 'رمز إشعارات Expo غير صالح');
   const deviceToken = await prisma.deviceToken.upsert({
     where: { token },
     update: { userId: req.user.id },

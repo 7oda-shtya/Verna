@@ -25,6 +25,24 @@ export const calculateReputationScore = ({ completedTrips = 0, cancelledTrips = 
   return { score, label: getLabel(score) };
 };
 
+export const toBanDto = user => {
+	if (!user) return null;
+	return {
+		isBanned: user.isBanned,
+		banReason: user.banReason,
+		banStartAt: user.banStartAt,
+		banEndAt: user.banEndAt,
+		reputationBanEndAt: user.reputationBanEndAt,
+		rapidCancelBanEndAt: user.rapidCancelBanEndAt,
+		reputationScore: user.reputationScore,
+		reputationLabel: user.reputationLabel,
+		reputationUpdatedAt: user.reputationUpdatedAt,
+		reputationCompletedTrips: user.reputationCompletedTrips,
+		reputationCancelledTrips: user.reputationCancelledTrips,
+		reputationAcceptedReports: user.reputationAcceptedReports,
+	};
+};
+
 const activeDate = (date, now) => date && new Date(date) > now;
 
 const getBanSnapshot = (user, now = new Date()) => {

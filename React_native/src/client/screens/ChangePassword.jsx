@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { ActivityIndicator, Keyboard, Pressable, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
+import BackIcon from '../../shared/components/BackIcon';
 import { changePasswordRequest } from '../../api/auth.api';
 import { useTheme } from '../../theme/useTheme';
 import AppTextField from '../../shared/components/AppTextField';
@@ -44,10 +45,10 @@ export default function ChangePassword({ navigation }) {
 	};
 
 	return (
-		<SafeAreaView style={{ flex: 1, backgroundColor: colors.background }}>
+		<SafeAreaView edges={['top', 'bottom', 'left', 'right']} style={{ flex: 1, backgroundColor: colors.background }}>
 			<KeyboardScreen contentContainerStyle={{ padding: 20 }}>
 				<View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 28 }}>
-					<Pressable onPress={() => { Keyboard.dismiss(); navigation.goBack(); }}><Ionicons name='arrow-back' size={25} color={colors.textPrimary} /></Pressable>
+					<Pressable onPress={() => { Keyboard.dismiss(); navigation.goBack(); }}><BackIcon size={25} color={colors.textPrimary} /></Pressable>
 					<Text style={{ color: colors.textPrimary, fontSize: 23, fontWeight: '800' }}>تغيير كلمة السر</Text>
 				</View>
 				<View style={{ ...theme.components.card, padding: 20, gap: 14 }}>

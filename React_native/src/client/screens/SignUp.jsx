@@ -113,7 +113,7 @@ const ClientSignUp = ({ navigation }) => {
 	};
 
 	return (
-		<SafeAreaView style={{ flex: 1, backgroundColor: theme.colors.background }}>
+		<SafeAreaView edges={['top', 'bottom', 'left', 'right']} style={{ flex: 1, backgroundColor: theme.colors.background }}>
 			<StatusBar style={theme.statusBarStyle} />
 
 			<AuthBackdrop>

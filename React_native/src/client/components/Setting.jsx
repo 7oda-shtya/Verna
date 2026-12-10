@@ -178,7 +178,7 @@ const Setting = ({ isOpen, onClose }) => {
   return (
     <>
       <Modal transparent visible={isOpen} animationType='none' statusBarTranslucent onRequestClose={() => runCloseAnimation()}>
-        <View style={{ flex: 1, direction: 'ltr' }}>
+        <View style={{ flex: 1 }}>
           {toast ? (
             <View style={{ position: 'absolute', top: insets.top + 10, alignSelf: 'center', zIndex: 30, backgroundColor: theme.colors.surfaceElevated, borderColor: theme.colors.warning, borderWidth: 1, borderRadius: 14, paddingHorizontal: 18, paddingVertical: 11 }}>
               <Text style={{ color: theme.colors.textPrimary, fontWeight: '700' }}>{toast}</Text>
@@ -187,7 +187,7 @@ const Setting = ({ isOpen, onClose }) => {
           <Animated.View style={{ position: 'absolute', inset: 0, opacity: backdropOpacity, backgroundColor: theme.colors.backdrop }}>
             <Pressable style={{ flex: 1 }} onPress={() => runCloseAnimation()} />
           </Animated.View>
-          <Animated.View style={{ position: 'absolute', right: 0, left: 'auto', top: 0, bottom: 0, width: '84%', direction: 'rtl', backgroundColor: theme.colors.surface, paddingHorizontal: 22, paddingTop: insets.top + 24, paddingBottom: Math.max(insets.bottom, 24), justifyContent: 'space-between', transform: [{ translateX }] }}>
+          <Animated.View style={{ position: 'absolute', start: 0, top: 0, bottom: 0, width: '84%', backgroundColor: theme.colors.surface, paddingHorizontal: 22, paddingTop: insets.top + 24, paddingBottom: Math.max(insets.bottom, 24), justifyContent: 'space-between', transform: [{ translateX }] }}>
             <View>
               <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 26 }}>
                 <Text style={{ color: theme.colors.textPrimary, fontSize: 25, fontWeight: '800' }}>الإعدادات</Text>

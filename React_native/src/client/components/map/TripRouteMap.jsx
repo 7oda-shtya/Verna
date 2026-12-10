@@ -1,18 +1,20 @@
 import React, { useState, useMemo, useEffect, useRef, useCallback } from 'react';
 import { Map as MapLibreMap, Camera, ViewAnnotation, GeoJSONSource, Layer } from '@maplibre/maplibre-react-native';
-import { View, Pressable, Text, Modal, Image } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { View, Text, Image } from 'react-native';
 import Animated, { runOnJS, useAnimatedReaction, useSharedValue, withTiming } from 'react-native-reanimated';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import FontAwesome from '@expo/vector-icons/FontAwesome';
 import Ionicons from '@expo/vector-icons/Ionicons';
-import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import { convertArabic } from 'arabic-reshaper';
-import { SERVER_ORIGIN } from '../../../api/client';
 import { nearbyPlacesRequest } from '../../services/place.service';
 import { distanceMeters } from '../../../redux/utils/geo';
 import { useTheme } from '../../../theme/useTheme';
 import { TourTarget } from '../../../tour';
+import { buildMapStyle, TILE_STYLES } from './mapStyle';
+import { fitCameraToPoints as fitPointsToCamera, isValidCoordinate, toLngLat } from './mapUtils';
+import MapErrorFallback from './MapErrorFallback';
+import MapStyleModal from './MapStyleModal';
+import MapControlButton from '../../../shared/components/MapControlButton';
+import useMapControlsTop from '../../../shared/hooks/useMapControlsTop';
 
 const MAP_STYLE_STORAGE_KEY = 'mapStyle';
 const NEARBY_FETCH_DEBOUNCE_MS = 400;
@@ -32,15 +34,6 @@ const DEVIATION_RECOMPUTE_MS = 2000;
 const OFF_ROUTE_DISTANCE_M = 60;
 const OFF_ROUTE_SAMPLES_REQUIRED = 3;
 
-const isValidCoordinate = point => {
-	const lat = Number(point?.lat);
-	const lng = Number(point?.lng);
-	return point?.lat !== null && point?.lat !== undefined && point?.lat !== '' && point?.lng !== null && point?.lng !== undefined && point?.lng !== ''
-		&& Number.isFinite(lat) && Number.isFinite(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180;
-};
-
-const toLngLat = point => [Number(point.lng), Number(point.lat)];
-
 const toRoutePoint = point => ({ lat: Number(point.latitude), lng: Number(point.longitude) });
 
 class MapErrorBoundary extends React.Component {
@@ -48,6 +41,10 @@ class MapErrorBoundary extends React.Component {
 
 	static getDerivedStateFromError() {
 		return { hasError: true };
+	}
+
+	componentDidCatch(error, info) {
+		console.error('Trip route map failed to render', error, info);
 	}
 
 	componentDidUpdate(previousProps) {
@@ -152,7 +149,7 @@ const AnimatedPartyMarker = ({ location, label = 'الطرف الآخر', avatar
 	return (
 		<ViewAnnotation lngLat={toLngLat(coordinate)} anchor='bottom'>
 			<View style={{ alignItems: 'center', gap: 4, opacity: isStale ? 0.5 : 1 }}>
-				<View style={{ maxWidth: 190, flexDirection: 'row-reverse', alignItems: 'center', gap: 6, paddingHorizontal: 9, paddingVertical: 6, borderRadius: 999, backgroundColor: colors.overlay, borderColor: colors.border, borderWidth: 1, ...theme.shadows.floating }}>
+				<View style={{ maxWidth: 190, flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 9, paddingVertical: 6, borderRadius: 999, backgroundColor: colors.overlay, borderColor: colors.border, borderWidth: 1, ...theme.shadows.floating }}>
 					{avatar ? (
 						<Image source={{ uri: avatar }} style={{ width: 24, height: 24, borderRadius: 12, backgroundColor: colors.surfaceElevated }} />
 					) : (
@@ -174,33 +171,6 @@ const AnimatedPartyMarker = ({ location, label = 'الطرف الآخر', avatar
 const metersToPixelsAtMaxZoom = (meters, latitude) =>
 	meters / 0.075 / Math.cos((latitude * Math.PI) / 180);
 
-const TILE_STYLES = {
-	standard: {
-		url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-		title: 'الخريطة العادية',
-		color: '#2563eb',
-		icon: 'map',
-	},
-	satellite: {
-		url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
-		title: 'قمر صناعي',
-		color: '#9333ea',
-		icon: 'satellite-variant',
-	},
-	terrain: {
-		url: 'https://tile.opentopomap.org/{z}/{x}/{y}.png',
-		title: 'تضاريس',
-		color: '#16a34a',
-		icon: 'image-filter-hdr',
-	},
-	dark: {
-		url: 'https://basemaps.cartocdn.com/dark_all/{z}/{x}/{y}.png',
-		title: 'الوضع الداكن',
-		color: '#3f3f46',
-		icon: 'moon',
-	},
-};
-
 const PinMarker = ({ color, size = 28 }) => {
 	const { theme } = useTheme();
 	const tipWidth = size * 0.55;
@@ -212,20 +182,22 @@ const PinMarker = ({ color, size = 28 }) => {
 				style={{
 					position: 'absolute',
 					top: 0,
-					left: 0,
+					start: 0,
 					width: size,
 					height: size,
 					borderRadius: size / 2,
-					backgroundColor: color,
-					borderWidth: 3,
-					borderColor: theme.colors.background,
+					backgroundColor: '#111827',
+					...theme.shadows.floating,
 				}}
-			/>
+			>
+				<View style={{ position: 'absolute', top: 3, start: 3, width: size - 6, height: size - 6, borderRadius: (size - 6) / 2, backgroundColor: '#ffffff' }} />
+				<View style={{ position: 'absolute', top: 5, start: 5, width: size - 10, height: size - 10, borderRadius: (size - 10) / 2, backgroundColor: color }} />
+			</View>
 			<View
 				style={{
 					position: 'absolute',
 					top: size - overlap,
-					left: (size - tipWidth) / 2,
+					start: (size - tipWidth) / 2,
 					width: 0,
 					height: 0,
 					borderLeftWidth: tipWidth / 2,
@@ -240,64 +212,12 @@ const PinMarker = ({ color, size = 28 }) => {
 	);
 };
 
-// self-hosted (verified complete Arabic coverage) instead of the external demotiles demo server, which timed out under real usage
-const GLYPHS_URL = `${SERVER_ORIGIN}/fonts/{fontstack}/{range}.pbf`;
 const LABEL_FONT = ['Noto Sans Regular'];
-
-const buildMapStyle = tileUrl => ({
-	version: 8,
-	glyphs: GLYPHS_URL,
-	sources: { baseTiles: { type: 'raster', tiles: [tileUrl], tileSize: 256 } },
-	layers: [{ id: 'baseLayer', type: 'raster', source: 'baseTiles' }],
-});
-
-const TileModal = ({ currentStyle, onSelect, isModalVisible, onClose }) => {
-	const { theme } = useTheme();
-	const { colors } = theme;
-	return (
-	<Modal visible={isModalVisible} transparent animationType='fade' onRequestClose={onClose} className=''>
-		<Pressable className='flex-1 justify-center p-7' style={{ backgroundColor: colors.backdrop }} onPress={onClose}>
-			<Pressable className='rounded-3xl p-4 gap-4' style={theme.components.modal} onPress={e => e.stopPropagation()}>
-				<View className='flex-row justify-between items-center p-3' style={{ borderBottomColor: colors.divider, borderBottomWidth: theme.borderWidths.subtle }}>
-					<Text className='text-lg font-bold' style={{ color: colors.textPrimary }}>اختر تصميم الخريطة</Text>
-					<Pressable onPress={onClose}>
-						<FontAwesome name='close' size={24} color={colors.textPrimary} />
-					</Pressable>
-				</View>
-
-				<View className='gap-3'>
-					{Object.entries(TILE_STYLES).map(([key, item]) => (
-						<Pressable
-							key={key}
-							onPress={() => onSelect(key)}
-							className='flex-row items-center justify-between p-3 rounded-xl'
-							style={{
-								backgroundColor: currentStyle === key ? colors.primaryMuted : colors.surfaceElevated,
-								borderColor: currentStyle === key ? colors.primary : colors.border,
-								borderWidth: theme.borderWidths.subtle,
-							}}
-						>
-							<View className='flex-row items-center gap-3'>
-								<Text className='font-bold text-xl' style={{ color: colors.textPrimary }}>{item.title}</Text>
-							</View>
-							<View className='w-11 h-11 rounded-xl items-center justify-center' style={{ backgroundColor: item.color }}>
-								{item.icon === 'map' || item.icon === 'moon'
-									? <Ionicons name={item.icon} size={20} color={colors.textPrimary} />
-									: <MaterialCommunityIcons name={item.icon} size={20} color={colors.textPrimary} />}
-							</View>
-						</Pressable>
-					))}
-				</View>
-			</Pressable>
-		</Pressable>
-	</Modal>
-	);
-};
 
 const TripRouteMapContent = ({ startPin, endPin, waypoints = [], routeCoordinates = [], onMapPress, userLocation, partyLocation, partyLocations, partyLabel, partyAvatar, userLabel = 'أنا', driverLocation, showRouteDeviation = false, tourId, controlsTop, onMapError }) => {
 	const { theme } = useTheme();
 	const { colors } = theme;
-	const insets = useSafeAreaInsets();
+	const safeMapControlsTop = useMapControlsTop();
 	const [mapStyle, setMapStyle] = useState('standard');
 	const [isModalVisible, setIsModalVisible] = useState(false);
 	const safeRoutePoints = useMemo(() => (Array.isArray(routeCoordinates) ? routeCoordinates : [])
@@ -309,7 +229,7 @@ const TripRouteMapContent = ({ startPin, endPin, waypoints = [], routeCoordinate
 	const safePartyLocations = useMemo(() => (Array.isArray(partyLocations) ? partyLocations : []), [partyLocations]);
 	const safeUserLocation = isValidCoordinate(userLocation) ? userLocation : undefined;
 	const safePartyLocation = isValidCoordinate(partyLocation) ? partyLocation : undefined;
-	const mapControlsTop = controlsTop ?? insets.top + 12;
+	const mapControlsTop = controlsTop ?? safeMapControlsTop;
 	const initialPoint = safeStartPin || safeRoutePoints[0] || (isValidCoordinate(endPin) ? endPin : null);
 	const initialCenter = initialPoint ? toLngLat(initialPoint) : [33.7984, 31.1313];
 	const [mapReady, setMapReady] = useState(false)
@@ -407,25 +327,7 @@ const TripRouteMapContent = ({ startPin, endPin, waypoints = [], routeCoordinate
 	}, [cameraPoints]);
 
 	const fitCameraToPoints = useCallback((points, duration = 850) => {
-		const validPoints = points.filter(isValidCoordinate);
-		if (!validPoints.length) return;
-		if (validPoints.length === 1) {
-			cameraRef.current?.setCamera({ centerCoordinate: toLngLat(validPoints[0]), zoomLevel: 14, animationDuration: duration });
-			return;
-		}
-		const lngs = validPoints.map(point => Number(point.lng));
-		const lats = validPoints.map(point => Number(point.lat));
-		let west = Math.min(...lngs);
-		let east = Math.max(...lngs);
-		let south = Math.min(...lats);
-		let north = Math.max(...lats);
-		if (west === east) { west -= 0.001; east += 0.001; }
-		if (south === north) { south -= 0.001; north += 0.001; }
-		cameraRef.current?.fitBounds([west, south, east, north], {
-			padding: { top: 100, right: 72, bottom: 300, left: 72 },
-			duration,
-			easing: 'ease',
-		});
+		fitPointsToCamera(points, cameraRef, duration);
 	}, []);
 
 	const mapStyleJSON = useMemo(
@@ -537,19 +439,19 @@ const TripRouteMapContent = ({ startPin, endPin, waypoints = [], routeCoordinate
 				<Camera ref={cameraRef} initialViewState={{ center: initialCenter, zoom: 13 }} />
 				{mapReady && safeStartPin && (
 					<ViewAnnotation lngLat={toLngLat(safeStartPin)} anchor='bottom'>
-						<PinMarker color='#10b981' />
+						<PinMarker color={colors.success} />
 					</ViewAnnotation>
 				)}
 
 				{mapReady && safeEndPin && (
 					<ViewAnnotation lngLat={toLngLat(safeEndPin)} anchor='bottom'>
-						<PinMarker color='#ef4444' />
+						<PinMarker color={colors.error} />
 					</ViewAnnotation>
 				)}
 				{mapReady && safeUserLocation && (
 					<ViewAnnotation lngLat={toLngLat(safeUserLocation)} anchor='bottom'>
 						<View style={{ alignItems: 'center', gap: 4 }}>
-							<View style={{ flexDirection: 'row-reverse', alignItems: 'center', gap: 5, paddingHorizontal: 9, paddingVertical: 5, borderRadius: 999, backgroundColor: colors.overlay, borderColor: colors.border, borderWidth: 1, ...theme.shadows.floating }}>
+							<View style={{ flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 9, paddingVertical: 5, borderRadius: 999, backgroundColor: colors.overlay, borderColor: colors.border, borderWidth: 1, ...theme.shadows.floating }}>
 								<Ionicons name='navigate' size={13} color={colors.primary} />
 								<Text style={{ color: colors.textPrimary, fontSize: 11, fontWeight: '800' }}>{safeUserLocation.label || userLabel}</Text>
 							</View>
@@ -563,22 +465,28 @@ const TripRouteMapContent = ({ startPin, endPin, waypoints = [], routeCoordinate
 
 				{mapReady && safeWaypoints.map((wp, i) => (
 					<ViewAnnotation key={i} lngLat={toLngLat(wp)} anchor='bottom'>
-						<PinMarker color='#3b82f6' size={20} />
+						<PinMarker color={colors.primary} size={20} />
 					</ViewAnnotation>
 				))}
 				{mapReady && normalizedRoute.length > 0 && (
 					<GeoJSONSource id='routeSource' data={routeGeoJSON}>
-						<Layer type='line' paint={{ 'line-color': '#0A84FF', 'line-width': 4 }} />
+						<Layer id='routeOutline' type='line' paint={{ 'line-color': '#111827', 'line-width': 10 }} />
+						<Layer id='routeHalo' type='line' paint={{ 'line-color': '#ffffff', 'line-width': 7 }} />
+						<Layer id='route' type='line' paint={{ 'line-color': colors.primary, 'line-width': 4 }} />
 					</GeoJSONSource>
 				)}
 				{mapReady && traversedRoute.length > 1 && (
 					<GeoJSONSource id='traversedRouteSource' data={traversedRouteGeoJSON}>
-						<Layer type='line' paint={{ 'line-color': '#22c55e', 'line-width': 5 }} />
+						<Layer id='traversedRouteOutline' type='line' paint={{ 'line-color': '#111827', 'line-width': 11 }} />
+						<Layer id='traversedRouteHalo' type='line' paint={{ 'line-color': '#ffffff', 'line-width': 8 }} />
+						<Layer id='traversedRoute' type='line' paint={{ 'line-color': colors.success, 'line-width': 5 }} />
 					</GeoJSONSource>
 				)}
 				{mapReady && offRouteTrace.length > 1 && (
 					<GeoJSONSource id='offRouteSource' data={offRouteGeoJSON}>
-						<Layer type='line' paint={{ 'line-color': '#ef4444', 'line-width': 5 }} />
+						<Layer id='offRouteOutline' type='line' paint={{ 'line-color': '#111827', 'line-width': 11 }} />
+						<Layer id='offRouteHalo' type='line' paint={{ 'line-color': '#ffffff', 'line-width': 8 }} />
+						<Layer id='offRoute' type='line' paint={{ 'line-color': colors.error, 'line-width': 5 }} />
 					</GeoJSONSource>
 				)}
 
@@ -591,8 +499,8 @@ const TripRouteMapContent = ({ startPin, endPin, waypoints = [], routeCoordinate
 							filter={REGULAR_FILTER}
 							paint={{
 								'circle-radius': 3,
-								'circle-color': '#f59e0b',
-								'circle-stroke-color': '#ffffff',
+								'circle-color': colors.warning,
+								'circle-stroke-color': '#111827',
 								'circle-stroke-width': 1.5,
 							}}
 						/>
@@ -603,8 +511,8 @@ const TripRouteMapContent = ({ startPin, endPin, waypoints = [], routeCoordinate
 							filter={IMPORTANT_FILTER}
 							paint={{
 								'circle-radius': 6,
-								'circle-color': '#f59e0b',
-								'circle-stroke-color': '#ffffff',
+								'circle-color': colors.warning,
+								'circle-stroke-color': '#111827',
 								'circle-stroke-width': 2,
 							}}
 						/>
@@ -658,9 +566,9 @@ const TripRouteMapContent = ({ startPin, endPin, waypoints = [], routeCoordinate
 									0, 0,
 									20, metersToPixelsAtMaxZoom(PRESS_PULSE_RADIUS_M, pressPulse.lat),
 								],
-								'circle-color': '#0A84FF',
+								'circle-color': colors.primary,
 								'circle-opacity': 0.15,
-								'circle-stroke-color': '#0A84FF',
+								'circle-stroke-color': colors.primary,
 								'circle-stroke-width': 2,
 								'circle-stroke-opacity': 0.5,
 							}}
@@ -671,31 +579,32 @@ const TripRouteMapContent = ({ startPin, endPin, waypoints = [], routeCoordinate
 
 			{tourId ? (
 				<TourTarget tourId={tourId} targetId='mapStyle' asChild>
-					<Pressable
+					<MapControlButton
 						onPress={() => setIsModalVisible(true)}
-						style={{ position: 'absolute', top: mapControlsTop, left: 12, width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.overlay, ...theme.shadows.floating }}
+						accessibilityLabel='طبقات الخريطة'
+						style={{ position: 'absolute', top: mapControlsTop, end: 12 }}
 					>
 						<Ionicons name='layers' size={20} color={colors.textPrimary} />
-					</Pressable>
+					</MapControlButton>
 				</TourTarget>
 			) : (
-				<Pressable
+				<MapControlButton
 					onPress={() => setIsModalVisible(true)}
-					style={{ position: 'absolute', top: mapControlsTop, left: 12, width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.overlay, ...theme.shadows.floating }}
+					accessibilityLabel='طبقات الخريطة'
+					style={{ position: 'absolute', top: mapControlsTop, end: 12 }}
 				>
 					<Ionicons name='layers' size={20} color={colors.textPrimary} />
-				</Pressable>
+				</MapControlButton>
 			)}
 
-			<Pressable
+			<MapControlButton
 				onPress={recenter}
-				accessibilityRole='button'
 				accessibilityLabel='إعادة توسيط الخريطة'
-				style={{ position: 'absolute', top: mapControlsTop + 122, right: 12, width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.overlay, ...theme.shadows.floating }}>
+				style={{ position: 'absolute', top: mapControlsTop + 122, start: 12 }}>
 				<Ionicons name='locate' size={20} color={colors.primary} />
-			</Pressable>
+			</MapControlButton>
 
-			<TileModal
+			<MapStyleModal
 				isModalVisible={isModalVisible}
 				currentStyle={mapStyle}
 				onSelect={handleSelectStyle}
@@ -706,20 +615,21 @@ const TripRouteMapContent = ({ startPin, endPin, waypoints = [], routeCoordinate
 };
 
 export default function TripRouteMap(props) {
-	const { theme } = useTheme();
 	const [attempt, setAttempt] = useState(0);
 	const [mapFailed, setMapFailed] = useState(false);
 	const retry = () => {
 		setMapFailed(false);
 		setAttempt(value => value + 1);
 	};
+	const retryAfterClearingDraft = async () => {
+		const cleared = await props.onClearDraft?.();
+		if (cleared !== false) retry();
+	};
 	const fallback = (
-		<View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: 12, padding: 24, backgroundColor: theme.colors.surface }}>
-			<Text style={{ color: theme.colors.textSecondary, textAlign: 'center' }}>تعذر تحميل الخريطة</Text>
-			<Pressable onPress={retry} style={{ paddingHorizontal: 16, paddingVertical: 10, borderRadius: 12, backgroundColor: theme.colors.primary }}>
-				<Text style={{ color: theme.colors.onPrimary, fontWeight: '700' }}>إعادة المحاولة</Text>
-			</Pressable>
-		</View>
+		<MapErrorFallback
+			onRetry={retry}
+			onClearDraftAndRetry={props.onClearDraft ? retryAfterClearingDraft : undefined}
+		/>
 	);
 	if (mapFailed) return fallback;
 	return (

@@ -1,5 +1,5 @@
-import React, { useEffect, useRef, useState } from 'react'
-import { ActivityIndicator, View, Pressable } from 'react-native'
+import React, { useCallback, useEffect, useRef, useState } from 'react'
+import { ActivityIndicator, I18nManager, View, Pressable } from 'react-native'
 import { Ionicons } from '@expo/vector-icons'
 import Animated, {
   useSharedValue,
@@ -83,7 +83,7 @@ const TabButton = ({
             style={{
               position: 'absolute',
               top: -3,
-              right: -5,
+              end: -5,
               width: 8,
               height: 8,
               borderRadius: 4,
@@ -99,7 +99,7 @@ const TabButton = ({
             style={{
               position: 'absolute',
               top: -7,
-              right: -12,
+              end: -12,
               minWidth: 17,
               height: 17,
               paddingHorizontal: 4,
@@ -134,9 +134,13 @@ const DriverTabBar = ({ state, navigation }) => {
   const transitionTimer = useRef(null)
   const [isReady, setIsReady] = useState(false)
   const [pendingIndex, setPendingIndex] = useState(null)
+  const [containerWidth, setContainerWidth] = useState(0)
 
   const pillX = useSharedValue(0)
   const pillWidth = useSharedValue(0)
+  const pillOffsetForLayout = useCallback(layout => I18nManager.isRTL
+    ? containerWidth - layout.x - layout.width + PILL_H_PADDING
+    : layout.x + PILL_H_PADDING, [containerWidth])
 
   useEffect(() => {
     dispatch(fetchUnreadChatCount())
@@ -145,10 +149,10 @@ const DriverTabBar = ({ state, navigation }) => {
   useEffect(() => {
     const layout = tabLayouts.current[state.index]
     if (isReady && layout) {
-      pillX.value = withSpring(layout.x + PILL_H_PADDING, SPRING_CONFIG)
+      pillX.value = withSpring(pillOffsetForLayout(layout), SPRING_CONFIG)
       pillWidth.value = withSpring(layout.width - PILL_H_PADDING * 2, SPRING_CONFIG)
     }
-  }, [state.index, isReady, pillX, pillWidth])
+  }, [state.index, isReady, pillOffsetForLayout, pillX, pillWidth])
 
   useEffect(() => {
     const clearPending = setTimeout(() => setPendingIndex(null), 0)
@@ -173,36 +177,35 @@ const DriverTabBar = ({ state, navigation }) => {
   }
 
   const pillStyle = useAnimatedStyle(() => ({
-    transform: [{ translateX: pillX.value }],
+    transform: [{ translateX: I18nManager.isRTL ? -pillX.value : pillX.value }],
     width: pillWidth.value,
   }))
 
-  const orderedRoutes = [...state.routes]
-    .map((route, index) => ({ route, index }))
-    .reverse()
+  const orderedRoutes = state.routes.map((route, index) => ({ route, index }))
 
   return (
     <View
       style={{
         position: 'absolute',
-        left: 16,
-        right: 16,
+        start: 16,
+        end: 16,
         bottom: Math.max(insets.bottom + 10, 22),
         minHeight: 70,
         overflow: 'visible',
         backgroundColor: colors.overlay,
-        direction: 'ltr',
         flexDirection: 'row',
         borderRadius: 999,
         paddingHorizontal: 8,
         paddingVertical: 8,
         ...elevation.floating,
-      }}>
+      }}
+      onLayout={event => setContainerWidth(event.nativeEvent.layout.width)}>
       <Animated.View
         pointerEvents='none'
         style={[
           {
             position: 'absolute',
+            start: 0,
             top: 6,
             bottom: 6,
             borderRadius: 20,
@@ -236,7 +239,7 @@ const DriverTabBar = ({ state, navigation }) => {
                 setIsReady(true)
                 const activeLayout = tabLayouts.current[state.index]
                 if (activeLayout) {
-                  pillX.value = activeLayout.x + PILL_H_PADDING
+                  pillX.value = pillOffsetForLayout(activeLayout)
                   pillWidth.value = activeLayout.width - PILL_H_PADDING * 2
                 }
               }

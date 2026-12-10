@@ -1,6 +1,8 @@
 import React, { useRef, useState } from 'react';
-import { ActivityIndicator, Keyboard, Pressable, SafeAreaView, Text, View } from 'react-native';
+import { ActivityIndicator, Keyboard, Pressable, Text, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
+import BackIcon from '../components/BackIcon';
 import { useDispatch } from 'react-redux';
 import { resetPasswordRequest } from '../../api/auth.api';
 import { logout } from '../../redux/slices/client/authSlice';
@@ -73,12 +75,12 @@ export default function NewPasswordScreen({ navigation, route }) {
 	};
 
 	return (
-		<SafeAreaView style={{ flex: 1, backgroundColor: colors.background }}>
+		<SafeAreaView edges={['top', 'bottom', 'left', 'right']} style={{ flex: 1, backgroundColor: colors.background }}>
 			<AuthBackdrop>
 				<KeyboardScreen contentContainerStyle={{ justifyContent: 'center', padding: 24 }}>
 						<View style={{ ...theme.components.card, width: '100%', maxWidth: 448, alignSelf: 'center', padding: 22, gap: 16, backgroundColor: colors.overlay, borderRadius: 20 }}>
 							<Pressable disabled={loading} onPress={handleBack} style={{ alignSelf: 'flex-start', minHeight: 44, justifyContent: 'center' }}>
-								<Ionicons name='arrow-back' size={24} color={colors.textPrimary} />
+								<BackIcon size={24} color={colors.textPrimary} />
 							</Pressable>
 							<Text style={{ color: colors.textPrimary, fontSize: 25, fontWeight: '800', textAlign: 'center' }}>كلمة السر الجديدة</Text>
 							<Text style={{ color: colors.textSecondary, textAlign: 'center' }}>اختر كلمة سر قوية لحسابك</Text>

@@ -1,0 +1,2 @@
+ALTER TABLE "Trip" ADD COLUMN "acceptedAt" TIMESTAMP(3);
+ALTER TABLE "Trip" ADD COLUMN "vehicleCategory" TEXT;

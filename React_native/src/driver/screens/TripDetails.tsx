@@ -4,7 +4,10 @@ import { useNavigation, useRoute } from '@react-navigation/native';
 import { useDispatch, useSelector } from 'react-redux';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
+import BackIcon from '../../shared/components/BackIcon';
 import TripRouteMap from '../../client/components/map/TripRouteMap';
+import MapControlButton from '../../shared/components/MapControlButton';
+import useMapControlsTop from '../../shared/hooks/useMapControlsTop';
 import { useTheme } from '../../theme/useTheme';
 import { cancelOffer, makeOffer, updateOffer } from '../../redux/slices/driver/tripSlice';
 import { respondToOfferRequest } from '../../api/driver.api';
@@ -21,6 +24,7 @@ export default function TripDetails() {
   const trip = route.params?.trip;
   const openedFromMyOffers = route.params?.origin === 'MyOffers' || route.params?.source === 'MyOffers';
   const insets = useSafeAreaInsets();
+  const mapControlsTop = useMapControlsTop();
   const { theme } = useTheme();
   const { colors } = theme;
 
@@ -119,16 +123,18 @@ export default function TripDetails() {
         userLocation={(location as any)?.coords && { lat: (location as any).coords.latitude, lng: (location as any).coords.longitude }}
         driverLocation={(location as any)?.coords && { lat: (location as any).coords.latitude, lng: (location as any).coords.longitude }}
         partyLocation={partyLocation}
+        controlsTop={mapControlsTop}
       />
 
-      <Pressable
+      <MapControlButton
         onPress={() => navigation.goBack()}
-        style={{ position: 'absolute', top: insets.top + 12, right: 16, width: 42, height: 42, borderRadius: 21, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.overlay, ...theme.shadows.floating }}>
-        <Ionicons name='close' size={20} color={colors.textPrimary} />
-      </Pressable>
+        accessibilityLabel='رجوع'
+        style={{ position: 'absolute', top: mapControlsTop, start: 12 }}>
+        <BackIcon size={20} color={colors.textPrimary} />
+      </MapControlButton>
 
       <KeyboardScreen
-        style={{ position: 'absolute', left: 12, right: 12, bottom: Math.max(insets.bottom, 10), maxHeight: '78%' }}
+        style={{ position: 'absolute', start: 12, end: 12, bottom: Math.max(insets.bottom, 10), maxHeight: '78%' }}
         contentContainerStyle={{ justifyContent: 'flex-end' }}
         keyboardShouldPersistTaps='handled'
         showsVerticalScrollIndicator={false}>
@@ -156,7 +162,7 @@ export default function TripDetails() {
 
         {error || trackingError || locationError ? <Text style={{ color: colors.error, textAlign: 'right' }}>{error || trackingError || locationError}</Text> : null}
         {offerId ? (
-          <View style={{ flexDirection: 'row-reverse', justifyContent: 'space-between', alignItems: 'center' }}>
+          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
             <Text style={{ color: offerStatusColor, textAlign: 'right' }}>
               عرضك: {savedOffer?.price ?? price} ج.م · {offerStatusLabel}
             </Text>
@@ -170,7 +176,7 @@ export default function TripDetails() {
         {counterPrice != null ? (
           <View style={{ gap: 8 }}>
             <Text style={{ color: colors.textPrimary, textAlign: 'right' }}>العميل يقترح {counterPrice} ج.م</Text>
-            <View style={{ flexDirection: 'row-reverse', gap: 8 }}>
+            <View style={{ flexDirection: 'row', gap: 8 }}>
               <Pressable disabled={submitting} onPress={() => respondToCounter(true)} style={{ flex: 1, alignItems: 'center', padding: 11, borderRadius: 12, backgroundColor: colors.success }}>
                 <Text style={{ color: colors.onPrimary, fontWeight: '800' }}>قبول السعر</Text>
               </Pressable>

@@ -21,7 +21,7 @@ const DriverAccountPendingScreen = () => {
 	}, [dispatch])
 
 	return (
-		<SafeAreaView style={{ flex: 1, backgroundColor: colors.background }}>
+		<SafeAreaView edges={['top', 'bottom', 'left', 'right']} style={{ flex: 1, backgroundColor: colors.background }}>
 			<StatusBar style={theme.statusBarStyle} />
 			<ScrollView contentContainerStyle={{ padding: 18, gap: 16 }}>
 				<View style={{ alignItems: 'center', gap: 10, padding: 20, borderRadius: 20, backgroundColor: colors.overlay, borderColor: colors.border, borderWidth: theme.borderWidths.subtle }}>
