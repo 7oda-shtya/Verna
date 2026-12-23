@@ -24,6 +24,7 @@ const {
   getTripMessages,
   getUnreadChatCount,
   markTripMessagesAsRead,
+  handlePrismaSchemaError,
 } = await import('./message.controller.js');
 
 function response() {
@@ -49,6 +50,42 @@ async function invoke(controller, req) {
   return { res, next };
 }
 
+// ---------------------------------------------------------------------------
+// handlePrismaSchemaError unit tests
+// ---------------------------------------------------------------------------
+describe('handlePrismaSchemaError', () => {
+  test('P2021 — throws ApiError 503 with Arabic message', () => {
+    const err = Object.assign(new Error('table not found'), { code: 'P2021' });
+    expect(() => handlePrismaSchemaError(err)).toThrow(
+      expect.objectContaining({ statusCode: 503, message: 'الخدمة قيد التحديث، حاول بعد قليل' })
+    );
+  });
+
+  test('P2022 — throws ApiError 503 with Arabic message', () => {
+    const err = Object.assign(new Error('column not found'), { code: 'P2022' });
+    expect(() => handlePrismaSchemaError(err)).toThrow(
+      expect.objectContaining({ statusCode: 503, message: 'الخدمة قيد التحديث، حاول بعد قليل' })
+    );
+  });
+
+  test('other Prisma error codes are rethrown as-is', () => {
+    const err = Object.assign(new Error('unique constraint'), { code: 'P2002' });
+    expect(() => handlePrismaSchemaError(err)).toThrow(err);
+  });
+
+  test('plain Error without code is rethrown as-is', () => {
+    const err = new Error('network failure');
+    expect(() => handlePrismaSchemaError(err)).toThrow(err);
+  });
+
+  test('null is rethrown as-is', () => {
+    expect(() => handlePrismaSchemaError(null)).toThrow();
+  });
+});
+
+// ---------------------------------------------------------------------------
+// chat controllers
+// ---------------------------------------------------------------------------
 describe('chat controllers', () => {
   beforeEach(() => {
     jest.clearAllMocks();
@@ -65,6 +102,34 @@ describe('chat controllers', () => {
     expect(res.statusCode).toBeNull();
     expect(next.mock.calls[0][0]).toMatchObject({ statusCode: 403 });
     expect(messageFindMany).not.toHaveBeenCalled();
+  });
+
+  test('P2022 from trip.findFirst in getTripMessages surfaces as 503', async () => {
+    const schemaErr = Object.assign(new Error('column not found'), { code: 'P2022' });
+    tripFindFirst.mockRejectedValue(schemaErr);
+
+    const { next } = await invoke(getTripMessages, {
+      params: { tripId: 'trip-1' },
+      user: { id: 'client-1' },
+    });
+
+    expect(next.mock.calls[0][0]).toMatchObject({ statusCode: 503 });
+  });
+
+  test('P2022 from message.findMany in getTripMessages surfaces as 503', async () => {
+    tripFindFirst.mockResolvedValue({
+      id: 'trip-1', clientId: 'client-1', driverId: 'driver-1',
+      status: 'STARTED', client: { id: 'client-1' }, driver: { id: 'driver-1' }, offers: [],
+    });
+    const schemaErr = Object.assign(new Error('column readAt not found'), { code: 'P2022' });
+    messageFindMany.mockRejectedValue(schemaErr);
+
+    const { next } = await invoke(getTripMessages, {
+      params: { tripId: 'trip-1' },
+      user: { id: 'client-1' },
+    });
+
+    expect(next.mock.calls[0][0]).toMatchObject({ statusCode: 503 });
   });
 
   test('returns messages, the other participant, and send permission for an active trip', async () => {

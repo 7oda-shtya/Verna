@@ -71,7 +71,7 @@ describe('trip expiration lifecycle', () => {
 			body: 'السائق لم يبدأ الرحلة، أعدنا طلبك',
 		}));
 		expect(recalculateUserReputation).toHaveBeenCalledWith('driver-1', expect.any(Date));
-		expect(emitToOnlineDrivers).toHaveBeenCalledWith('ride:new', expect.objectContaining({ id: 'trip-asap' }));
+		expect(emitToOnlineDrivers).toHaveBeenCalledWith('ride:new', expect.objectContaining({ id: 'trip-asap' }), 'driver-1');
 	});
 
 	test('cancels expired pending requests and closes their outstanding offers', async () => {

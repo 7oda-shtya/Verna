@@ -8,6 +8,39 @@ const validateName = (value, label) => {
 	}
 };
 
+/**
+ * تُطبِّع نقطة إحداثيات من أيٍّ من الأشكال التالية إلى { lng, lat }:
+ *   - [lng, lat]              — شكل GeoJSON / مصفوفة
+ *   - { latitude, longitude } — شكل مخرج routing.controller (OSRM)
+ *   - { lat, lng }            — شكل بديل
+ * تُرجع null إذا كانت النقطة غير صالحة.
+ */
+function normalizeCoord(point) {
+	let lng, lat;
+
+	if (Array.isArray(point)) {
+		[lng, lat] = point;
+	} else if (point !== null && typeof point === 'object') {
+		if ('longitude' in point && 'latitude' in point) {
+			lng = point.longitude;
+			lat = point.latitude;
+		} else if ('lng' in point && 'lat' in point) {
+			lng = point.lng;
+			lat = point.lat;
+		} else {
+			return null;
+		}
+	} else {
+		return null;
+	}
+
+	if (!Number.isFinite(lng) || !Number.isFinite(lat)) return null;
+	if (lng < -180 || lng > 180) return null;
+	if (lat < -90 || lat > 90) return null;
+
+	return { lng, lat };
+}
+
 export function validateTripInput(input, { requireLocations = true } = {}) {
 	const { startLocation, endLocation, customerNote, waypoints, route, paymentMethod, vehicleCategory } = input;
 	if ((requireLocations || startLocation !== undefined || endLocation !== undefined)
@@ -35,8 +68,8 @@ export function validateTripInput(input, { requireLocations = true } = {}) {
 		typeof route !== 'object'
 		|| Array.isArray(route)
 		|| !Array.isArray(route.coordinates)
-		|| route.coordinates.length > 5000
-		|| route.coordinates.some(point => !Array.isArray(point) || point.length < 2 || !point.slice(0, 2).every(Number.isFinite))
+		|| route.coordinates.length > 20000
+		|| route.coordinates.some(point => normalizeCoord(point) === null)
 	)) {
 		throw new ApiError(400, 'مسار الرحلة غير صالح');
 	}

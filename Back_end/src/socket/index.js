@@ -2,6 +2,8 @@ import { Server } from 'socket.io';
 import jwt from 'jsonwebtoken';
 import { prisma } from '../db.js';
 import { sendNotification } from '../services/notification.service.js';
+import { handlePrismaSchemaError } from '../controllers/shared/message.controller.js';
+import ApiError from '../utils/ApiError.js';
 import {
   clearTerminalTripLocationSnapshots,
   clearTripLocationSnapshot,
@@ -13,6 +15,17 @@ const ACTIVE_TRIP_STATUSES = ['BOOKED', 'STARTED'];
 const LOCATION_SHARING_OFFER_STATUSES = ['PENDING', 'ACCEPTED'];
 const DRIVERS_ONLINE_ROOM = 'drivers:online';
 const DRIVER_OFFLINE_GRACE_MS = 90 * 1000;
+const CHAT_INVALID_MESSAGE_ERROR = 'الرسالة لازم تكون بين 1 و2000 حرف';
+const CHAT_TRIP_ACCESS_ERROR = 'المحادثة غير متاحة لهذه الرحلة';
+const CHAT_GENERIC_ERROR = 'حدث خطأ، حاول مرة أخرى';
+
+function chatAckMessage(error) {
+  if (error instanceof ApiError || error?.message === CHAT_INVALID_MESSAGE_ERROR || error?.message === CHAT_TRIP_ACCESS_ERROR) {
+    return error.message;
+  }
+  console.error('Chat socket error:', error);
+  return CHAT_GENERIC_ERROR;
+}
 
 let ioInstance = null;
 
@@ -295,13 +308,18 @@ export function initializeSocket(httpServer) {
       try {
         const { tripId } = payload || {};
         const content = payload?.content?.trim();
-        if (!content || content.length > 2000) throw new Error('Message must be between 1 and 2000 characters');
+        if (!content || content.length > 2000) throw new Error(CHAT_INVALID_MESSAGE_ERROR);
         const trip = await getTripForParticipant(tripId, socket.data.userId);
-        if (!trip) throw new Error('Active trip not found or access denied');
-        const message = await prisma.message.create({
-          data: { tripId, senderId: socket.data.userId, content },
-          include: { sender: { select: { id: true, name: true, role: true, avatar: true } } },
-        });
+        if (!trip) throw new Error(CHAT_TRIP_ACCESS_ERROR);
+        let message;
+        try {
+          message = await prisma.message.create({
+            data: { tripId, senderId: socket.data.userId, content },
+            include: { sender: { select: { id: true, name: true, role: true, avatar: true } } },
+          });
+        } catch (err) {
+          handlePrismaSchemaError(err);
+        }
         const room = `trip:${trip.id}`;
         await socket.join(room);
         io.to(room).emit('chat:message', message);
@@ -319,7 +337,11 @@ export function initializeSocket(httpServer) {
         }
         acknowledge?.({ success: true, data: message });
       } catch (error) {
-        acknowledge?.({ success: false, message: error.message });
+        if (error?.code === 'P2021' || error?.code === 'P2022') {
+          acknowledge?.({ success: false, message: 'الخدمة قيد التحديث، حاول بعد قليل' });
+          return;
+        }
+        acknowledge?.({ success: false, message: chatAckMessage(error) });
       }
     });
 
@@ -327,19 +349,24 @@ export function initializeSocket(httpServer) {
       try {
         const { tripId } = payload || {};
         const trip = await getTripForParticipant(tripId, socket.data.userId);
-        if (!trip) throw new Error('Active trip not found or access denied');
+        if (!trip) throw new Error(CHAT_TRIP_ACCESS_ERROR);
         const readAt = new Date();
-        const updated = await prisma.message.updateMany({
-          where: { tripId, senderId: { not: socket.data.userId }, readAt: null },
-          data: { readAt },
-        });
+        let updated;
+        try {
+          updated = await prisma.message.updateMany({
+            where: { tripId, senderId: { not: socket.data.userId }, readAt: null },
+            data: { readAt },
+          });
+        } catch (err) {
+          handlePrismaSchemaError(err);
+        }
         const event = { tripId, userId: socket.data.userId, readAt, updatedCount: updated.count };
         io.to(`trip:${trip.id}`).emit('chat:read', event);
         const unreadCount = await getUnreadChatCountForUser(socket.data.userId);
         io.to(`user:${socket.data.userId}`).emit('chat:unread', { unreadCount });
         acknowledge?.({ success: true, data: event });
       } catch (error) {
-        acknowledge?.({ success: false, message: error.message });
+        acknowledge?.({ success: false, message: chatAckMessage(error) });
       }
     });
   });

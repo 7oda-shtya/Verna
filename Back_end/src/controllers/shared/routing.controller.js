@@ -15,6 +15,24 @@ const roundCoord = value => Number(value.toFixed(ROUTE_COORD_DECIMALS))
 
 const routeCacheKey = points => points.map(p => `${roundCoord(p.lat)},${roundCoord(p.lng)}`).join(';')
 
+// عدد النقاط الأقصى قبل تبسيط الهندسة — يتوافق مع حد التحقق في tripValidation
+const GEOMETRY_SIMPLIFY_THRESHOLD = 3000
+
+/**
+ * يُبسِّط مصفوفة إحداثيات بالاحتفاظ بكل n-th نقطة مع الحرص على تضمين الأولى والأخيرة دائماً.
+ * يُستخدم فقط عندما يتجاوز عدد النقاط GEOMETRY_SIMPLIFY_THRESHOLD.
+ */
+function simplifyCoordinates(coords) {
+	const n = Math.ceil(coords.length / GEOMETRY_SIMPLIFY_THRESHOLD)
+	const result = []
+	for (let i = 0; i < coords.length; i++) {
+		if (i === 0 || i === coords.length - 1 || i % n === 0) {
+			result.push(coords[i])
+		}
+	}
+	return result
+}
+
 export const getRoute = catchAsync(async (req, res) => {
 	const { points } = req.body;
 
@@ -39,7 +57,14 @@ export const getRoute = catchAsync(async (req, res) => {
 	}
 
 	const route = osrmData.routes[0];
-	const coordinates = route.geometry.coordinates.map(([longitude, latitude]) => ({ latitude, longitude }));
+	let rawCoords = route.geometry.coordinates;
+
+	// تبسيط الهندسة إذا تجاوزت 3000 نقطة قبل إرسالها للعميل
+	if (rawCoords.length > GEOMETRY_SIMPLIFY_THRESHOLD) {
+		rawCoords = simplifyCoordinates(rawCoords)
+	}
+
+	const coordinates = rawCoords.map(([longitude, latitude]) => ({ latitude, longitude }));
 
 	const data = {
 		coordinates,

@@ -19,7 +19,7 @@ const corsOptions = {
 };
 
 app.use(cors(corsOptions));
-app.use(express.json());
+app.use(express.json({ limit: '2mb' }));
 app.use(
   '/fonts',
   express.static(path.join(__dirname, '../public/fonts'), {
@@ -30,6 +30,31 @@ app.get('/privacy', (req, res) => res.sendFile(path.join(__dirname, '../public/p
 app.use('/api', routes);
 app.use('/whatsapp', whatsappRoutes);
 
+// معالج أخطاء JSON (400) وحجم الطلب الكبير (413) — يجب أن يكون قبل errorHandler
+app.use((err, req, res, next) => {
+  // JSON مشوه: يرمي SyntaxError من body-parser
+  if (err instanceof SyntaxError && err.status === 400 && 'body' in err) {
+    return res.status(400).json({ success: false, message: 'تنسيق JSON غير صالح في جسم الطلب' });
+  }
+  // حجم الطلب أكبر من الحد المسموح (2mb)
+  if (err.type === 'entity.too.large') {
+    return res.status(413).json({ success: false, message: 'حجم الطلب أكبر من الحد المسموح به (2 ميجابايت)' });
+  }
+  next(err);
+});
+
 app.use(errorHandler);
+
+// حالة الصحة — يُكشف عنها بعد تشغيل startupChecks في index.js
+let _migrationsStatus = 'pending';
+let _missingColumns = [];
+export function setMigrationsStatus(status, missingColumns = []) {
+  _migrationsStatus = status;
+  _missingColumns = missingColumns;
+}
+
+app.get('/health', (req, res) => {
+  res.status(200).json({ status: 'ok', migrations: _migrationsStatus, missingColumns: _missingColumns });
+});
 
 export default app;
