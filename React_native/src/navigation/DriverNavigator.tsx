@@ -13,13 +13,26 @@ import WalletRequests from '../client/screens/WalletRequests'
 import TripChatScreen from '../shared/screens/TripChatScreen'
 import DriverPushNotificationListener from '../driver/components/DriverPushNotificationListener'
 import TripRatingScreen from '../shared/screens/TripRatingScreen'
+import ErrorBoundary from '../shared/components/ErrorBoundary'
+import { useTheme } from '../theme/useTheme'
+import { navigationRef } from './navigationRef'
 
 const Stack = createNativeStackNavigator()
 
-const DriverNavigator = () => (
+const DriverNavigator = () => {
+	const { theme } = useTheme()
+
+	return (
 	<>
 		<DriverPushNotificationListener />
-		<Stack.Navigator screenOptions={{ headerShown: false }}>
+		<Stack.Navigator
+			screenOptions={{ headerShown: false }}
+			screenLayout={({ children }) => (
+				<ErrorBoundary theme={theme} onBack={() => { if (navigationRef.isReady() && navigationRef.canGoBack()) navigationRef.goBack() }}>
+					{children}
+				</ErrorBoundary>
+			)}
+		>
 			<Stack.Screen name='DriverTabs' component={DriverTabs} />
 			<Stack.Screen name='TripDetails' component={TripDetails} options={{ animation: 'slide_from_right' }} />
 			<Stack.Screen name='ActiveTrip' component={ActiveTrip} options={{ animation: 'slide_from_right' }} />
@@ -38,10 +51,11 @@ const DriverNavigator = () => (
 			<Stack.Screen name='Support' component={Support} options={{ animation: 'slide_from_right' }} />
 			<Stack.Screen name='AccountPasswordReset' component={ForgotPasswordScreen} initialParams={{ accountMode: true }} options={{ animation: 'slide_from_right' }} />
 			<Stack.Screen name='WalletRequests' component={WalletRequests} options={{ animation: 'slide_from_right' }} />
-			<Stack.Screen name='TripChat' component={TripChatScreen} options={{ headerShown: true, title: 'محادثة الرحلة' }} />
+			<Stack.Screen name='TripChat' component={TripChatScreen} options={{ headerShown: false }} />
 			<Stack.Screen name='TripRating' component={TripRatingScreen} options={{ animation: 'slide_from_right' }} />
 		</Stack.Navigator>
 	</>
-)
+	)
+}
 
 export default DriverNavigator

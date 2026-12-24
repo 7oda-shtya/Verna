@@ -12,7 +12,7 @@ export const getNotifications = catchAsync(async (req, res) => {
   const [notifications, total] = await Promise.all([
     prisma.notification.findMany({
       where: { userId },
-      orderBy: { createdAt: 'desc' },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       take: limitNum,
       skip: offsetNum,
     }),

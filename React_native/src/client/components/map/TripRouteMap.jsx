@@ -15,6 +15,7 @@ import MapErrorFallback from './MapErrorFallback';
 import MapStyleModal from './MapStyleModal';
 import MapControlButton from '../../../shared/components/MapControlButton';
 import useMapControlsTop from '../../../shared/hooks/useMapControlsTop';
+import UserLocationMarker from './UserLocationMarker';
 
 const MAP_STYLE_STORAGE_KEY = 'mapStyle';
 const NEARBY_FETCH_DEBOUNCE_MS = 400;
@@ -214,7 +215,7 @@ const PinMarker = ({ color, size = 28 }) => {
 
 const LABEL_FONT = ['Noto Sans Regular'];
 
-const TripRouteMapContent = ({ startPin, endPin, waypoints = [], routeCoordinates = [], onMapPress, userLocation, partyLocation, partyLocations, partyLabel, partyAvatar, userLabel = 'أنا', driverLocation, showRouteDeviation = false, tourId, controlsTop, onMapError }) => {
+const TripRouteMapContent = ({ startPin, endPin, waypoints = [], routeCoordinates = [], onMapPress, userLocation, onLocateMe, partyLocation, partyLocations, partyLabel, partyAvatar, userLabel = 'موقعي', driverLocation, showRouteDeviation = false, tourId, controlsTop, onMapError }) => {
 	const { theme } = useTheme();
 	const { colors } = theme;
 	const safeMapControlsTop = useMapControlsTop();
@@ -233,6 +234,10 @@ const TripRouteMapContent = ({ startPin, endPin, waypoints = [], routeCoordinate
 	const initialPoint = safeStartPin || safeRoutePoints[0] || (isValidCoordinate(endPin) ? endPin : null);
 	const initialCenter = initialPoint ? toLngLat(initialPoint) : [33.7984, 31.1313];
 	const [mapReady, setMapReady] = useState(false)
+	useEffect(() => {
+		const t = setTimeout(() => setMapReady(true), 2500);
+		return () => clearTimeout(t);
+	}, []);
 
 	const mapRef = useRef(null);
 	const cameraRef = useRef(null);
@@ -251,6 +256,11 @@ const TripRouteMapContent = ({ startPin, endPin, waypoints = [], routeCoordinate
 	const deviationStateRef = useRef({ lastAt: 0, offRouteSamples: 0 });
 
 	const normalizedRoute = safeRoutePoints;
+
+	// TEMP
+	useEffect(() => {
+		console.warn('[TripRouteMap] pins', { start: safeStartPin, end: safeEndPin, mapReady, route: normalizedRoute.length });
+	}, [safeStartPin, safeEndPin, mapReady, normalizedRoute.length]);
 
 	useEffect(() => {
 		deviationStateRef.current = { lastAt: 0, offRouteSamples: 0 };
@@ -438,25 +448,19 @@ const TripRouteMapContent = ({ startPin, endPin, waypoints = [], routeCoordinate
 			>
 				<Camera ref={cameraRef} initialViewState={{ center: initialCenter, zoom: 13 }} />
 				{mapReady && safeStartPin && (
-					<ViewAnnotation lngLat={toLngLat(safeStartPin)} anchor='bottom'>
+					<ViewAnnotation key={`start-${safeStartPin.lat}-${safeStartPin.lng}`} lngLat={toLngLat(safeStartPin)} anchor='bottom'>
 						<PinMarker color={colors.success} />
 					</ViewAnnotation>
 				)}
 
 				{mapReady && safeEndPin && (
-					<ViewAnnotation lngLat={toLngLat(safeEndPin)} anchor='bottom'>
+					<ViewAnnotation key={`end-${safeEndPin.lat}-${safeEndPin.lng}`} lngLat={toLngLat(safeEndPin)} anchor='bottom'>
 						<PinMarker color={colors.error} />
 					</ViewAnnotation>
 				)}
 				{mapReady && safeUserLocation && (
-					<ViewAnnotation lngLat={toLngLat(safeUserLocation)} anchor='bottom'>
-						<View style={{ alignItems: 'center', gap: 4 }}>
-							<View style={{ flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 9, paddingVertical: 5, borderRadius: 999, backgroundColor: colors.overlay, borderColor: colors.border, borderWidth: 1, ...theme.shadows.floating }}>
-								<Ionicons name='navigate' size={13} color={colors.primary} />
-								<Text style={{ color: colors.textPrimary, fontSize: 11, fontWeight: '800' }}>{safeUserLocation.label || userLabel}</Text>
-							</View>
-							<View style={{ width: 18, height: 18, borderRadius: 9, backgroundColor: colors.primary, borderWidth: 3, borderColor: colors.background, ...theme.shadows.floating }} />
-						</View>
+					<ViewAnnotation lngLat={toLngLat(safeUserLocation)} anchor='center'>
+						<UserLocationMarker label={safeUserLocation.label || userLabel} />
 					</ViewAnnotation>
 				)}
 				{mapReady && visiblePartyLocations.map(location => (
@@ -598,9 +602,12 @@ const TripRouteMapContent = ({ startPin, endPin, waypoints = [], routeCoordinate
 			)}
 
 			<MapControlButton
-				onPress={recenter}
+				onPress={onLocateMe ? async () => {
+					const point = await onLocateMe();
+					if (isValidCoordinate(point)) cameraRef.current?.easeTo({ center: toLngLat(point), zoom: 14.5, duration: 600 });
+				} : recenter}
 				accessibilityLabel='إعادة توسيط الخريطة'
-				style={{ position: 'absolute', top: mapControlsTop + 122, start: 12 }}>
+				style={{ position: 'absolute', top: mapControlsTop + 56, start: 12 }}>
 				<Ionicons name='locate' size={20} color={colors.primary} />
 			</MapControlButton>
 

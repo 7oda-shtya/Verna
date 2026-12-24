@@ -1,6 +1,6 @@
-import React, { useCallback, useState } from 'react'
-import { useFocusEffect } from '@react-navigation/native'
-import { ActivityIndicator, FlatList, Pressable, RefreshControl, Text, View } from 'react-native'
+import React, { useCallback, useEffect, useState } from 'react'
+import * as ExpoNotifications from 'expo-notifications'
+import { ActivityIndicator, AppState, FlatList, Pressable, RefreshControl, Text, View } from 'react-native'
 import { Ionicons } from '@expo/vector-icons'
 import Header from '../components/Header'
 import client from '../../api/client'
@@ -18,15 +18,15 @@ const Notifications = () => {
 	const [error, setError] = useState('')
 	const [markingAsRead, setMarkingAsRead] = useState(null)
 
-	const loadNotifications = useCallback(async ({ refresh = false } = {}) => {
+	const loadNotifications = useCallback(async ({ refresh = false, silent = false } = {}) => {
 		try {
 			if (refresh) setRefreshing(true)
-			else setLoading(true)
-			setError('')
+			if (!silent) setError('')
 			const response = await client.get('/shared/notifications')
 			setNotifications(response.data?.data?.notifications ?? [])
+			setError('')
 		} catch (err) {
-			setError('تعذر تحميل الإخطارات. حاول مرة أخرى.')
+			if (!silent) setError('تعذر تحميل الإخطارات. حاول مرة أخرى.')
 			console.error('Failed to load notifications:', err)
 		} finally {
 			setLoading(false)
@@ -34,9 +34,20 @@ const Notifications = () => {
 		}
 	}, [])
 
-	useFocusEffect(useCallback(() => {
+	useEffect(() => {
 		loadNotifications()
-	}, [loadNotifications]))
+	}, [loadNotifications])
+
+	useEffect(() => {
+		const pushSub = ExpoNotifications.addNotificationReceivedListener(() => loadNotifications({ silent: true }))
+		const appStateSub = AppState.addEventListener('change', state => {
+			if (state === 'active') loadNotifications({ silent: true })
+		})
+		return () => {
+			pushSub.remove()
+			appStateSub.remove()
+		}
+	}, [loadNotifications])
 
 	const handleMarkAsRead = useCallback(async (notificationId) => {
 		setMarkingAsRead(notificationId)

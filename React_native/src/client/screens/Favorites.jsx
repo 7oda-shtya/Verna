@@ -15,7 +15,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage'
 import * as Location from 'expo-location'
 import Ionicons from '@expo/vector-icons/Ionicons'
 import { useDispatch, useSelector } from 'react-redux'
-import Header from '../components/Header'
+import ScreenHeader from '../../shared/components/ScreenHeader'
 import { useTheme } from '../../theme/useTheme'
 import { TRIP_DRAFT_STORAGE_KEY, TRIP_DRAFT_VERSION } from './RequestTrip'
 import {
@@ -232,8 +232,8 @@ const Favorites = ({ navigation }) => {
 	}
 
 	return (
-		<SafeAreaView edges={['top', 'bottom', 'left', 'right']} className='flex-1' style={{ backgroundColor: colors.background }} dir='rtl'>
-			<Header />
+		<SafeAreaView edges={['bottom', 'left', 'right']} className='flex-1' style={{ backgroundColor: colors.background }} dir='rtl'>
+			<ScreenHeader title='المفضلة' />
 
 			{toast ? (
 				<View className='absolute top-24 self-center z-50 rounded-full px-5 py-3' style={{ backgroundColor: colors.surfaceElevated, ...theme.shadows.floating }}>
@@ -245,7 +245,6 @@ const Favorites = ({ navigation }) => {
 				contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 10, paddingBottom: 120 }}
 				refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={colors.primary} />}
 			>
-				<Text className='text-2xl font-bold mb-4' style={{ color: colors.textPrimary }}>المفضلة</Text>
 
 				<View className='flex-row p-1 mb-5' style={{ backgroundColor: colors.surfaceElevated, borderColor: colors.border, borderWidth: theme.borderWidths.subtle, borderRadius: 18 }}>
 					{[
@@ -382,42 +381,42 @@ const Favorites = ({ navigation }) => {
 						<Pressable className='flex-1 items-center justify-center px-5' style={{ backgroundColor: colors.backdrop }} onPress={() => setEditItem(null)}>
 							<Pressable className='w-full' style={theme.components.modal} onPress={event => event.stopPropagation()}>
 								<KeyboardScreen style={{ flex: 0, maxHeight: '90%' }} contentContainerStyle={{ padding: 20, gap: 16 }}>
-						<View className='flex-row justify-between items-center'>
-							<Text className='text-lg font-bold' style={{ color: colors.textPrimary }}>تعديل المفضلة</Text>
-							<Pressable onPress={() => setEditItem(null)}><Ionicons name='close' size={24} color={colors.iconInactive} /></Pressable>
-						</View>
-						<AppTextField
-							kind='text'
-							value={editName}
-							onChangeText={setEditName}
-							placeholder='الاسم'
-						/>
-						{editItem?.type === 'place' ? (
-							<AppTextField
-								kind='text'
-								value={editAddress}
-								onChangeText={setEditAddress}
-								placeholder='العنوان'
-							/>
-						) : null}
-						<View className='flex-row flex-wrap gap-2'>
-							{FAVORITE_ICONS.map(icon => {
-								const active = editIcon === icon
-								return (
-									<Pressable
-										key={icon}
-										onPress={() => setEditIcon(icon)}
-										className='w-11 h-11 items-center justify-center'
-										style={{ backgroundColor: active ? colors.primaryMuted : colors.surfaceElevated, borderColor: active ? colors.primary : colors.border, borderWidth: theme.borderWidths.subtle, borderRadius: 14 }}
-									>
-										<Ionicons name={icon} size={20} color={active ? colors.primary : colors.iconInactive} />
+									<View className='flex-row justify-between items-center'>
+										<Text className='text-lg font-bold' style={{ color: colors.textPrimary }}>تعديل المفضلة</Text>
+										<Pressable onPress={() => setEditItem(null)}><Ionicons name='close' size={24} color={colors.iconInactive} /></Pressable>
+									</View>
+									<AppTextField
+										kind='text'
+										value={editName}
+										onChangeText={setEditName}
+										placeholder='الاسم'
+									/>
+									{editItem?.type === 'place' ? (
+										<AppTextField
+											kind='text'
+											value={editAddress}
+											onChangeText={setEditAddress}
+											placeholder='العنوان'
+										/>
+									) : null}
+									<View className='flex-row flex-wrap gap-2'>
+										{FAVORITE_ICONS.map(icon => {
+											const active = editIcon === icon
+											return (
+												<Pressable
+													key={icon}
+													onPress={() => setEditIcon(icon)}
+													className='w-11 h-11 items-center justify-center'
+													style={{ backgroundColor: active ? colors.primaryMuted : colors.surfaceElevated, borderColor: active ? colors.primary : colors.border, borderWidth: theme.borderWidths.subtle, borderRadius: 14 }}
+												>
+													<Ionicons name={icon} size={20} color={active ? colors.primary : colors.iconInactive} />
+												</Pressable>
+											)
+										})}
+									</View>
+									<Pressable disabled={saving} onPress={saveEdit} className='items-center py-4' style={{ backgroundColor: colors.primary, borderRadius: 16, opacity: saving ? 0.7 : 1 }}>
+										{saving ? <ActivityIndicator color={colors.onPrimary} /> : <Text className='font-bold' style={{ color: colors.onPrimary }}>حفظ التعديلات</Text>}
 									</Pressable>
-								)
-							})}
-						</View>
-						<Pressable disabled={saving} onPress={saveEdit} className='items-center py-4' style={{ backgroundColor: colors.primary, borderRadius: 16, opacity: saving ? 0.7 : 1 }}>
-							{saving ? <ActivityIndicator color={colors.onPrimary} /> : <Text className='font-bold' style={{ color: colors.onPrimary }}>حفظ التعديلات</Text>}
-						</Pressable>
 								</KeyboardScreen>
 							</Pressable>
 						</Pressable>

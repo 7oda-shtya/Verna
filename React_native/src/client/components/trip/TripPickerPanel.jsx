@@ -1,11 +1,11 @@
 import { useState, useEffect } from 'react'
-import { View, Text, Pressable, ActivityIndicator } from 'react-native'
+import { View, Text, Pressable, ActivityIndicator, ScrollView } from 'react-native'
 import Ionicons from '@expo/vector-icons/Ionicons'
 import { searchPlaceRequest } from '../../services/place.service'
 import { useTheme } from '../../../theme/useTheme'
 import { TourTarget } from '../../../tour'
 import AppTextField from '../../../shared/components/AppTextField'
-import KeyboardScreen from '../../../shared/components/KeyboardScreen'
+import useMapControlsTop from '../../../shared/hooks/useMapControlsTop'
 
 const SearchBox = ({ active, onSelect }) => {
 	const [query, setQuery] = useState('')
@@ -53,14 +53,15 @@ const SearchBox = ({ active, onSelect }) => {
 
 	return (
 		<View className='px-3 py-2' style={{ backgroundColor: colors.surface, borderTopColor: colors.divider, borderTopWidth: theme.borderWidths.subtle }}>
-			<KeyboardScreen style={{ flex: 0, maxHeight: 280 }} contentContainerStyle={{ flexGrow: 0 }}>
+			<ScrollView style={{ maxHeight: 200 }} keyboardShouldPersistTaps='handled' nestedScrollEnabled>
 				<View className='relative justify-center'>
 					<AppTextField
 						kind='text'
 						value={query}
 						onChangeText={setQuery}
-						placeholder='اكتب اسم المكان، أو حدد من الخريطة مباشرة'
-						style={{ ...theme.typography.body }}
+						placeholder='اكتب اسم المكان'
+						fieldStyle={{ minHeight: 44 }}
+						style={{ ...theme.typography.body, minHeight: 44, fontSize: 14 }}
 					/>
 					{loading && (
 						<ActivityIndicator size='small' color={colors.primary} style={{ position: 'absolute', start: 12 }} />
@@ -78,7 +79,7 @@ const SearchBox = ({ active, onSelect }) => {
 						<Text className='flex-1' style={{ ...theme.typography.caption, color: colors.textPrimary }}>{place.name}</Text>
 					</Pressable>
 				))}
-			</KeyboardScreen>
+			</ScrollView>
 		</View>
 	)
 }
@@ -87,7 +88,7 @@ const PickerRow = ({ dotColor, placeholder, name, isActive, onPick, onSelect, on
 	const { theme } = useTheme()
 	const { colors } = theme
 	const row = (
-		<Pressable onPress={onPick} className='flex-1 flex-row items-center gap-3 p-3'>
+		<Pressable onPress={onPick} className='flex-1 flex-row items-center gap-3 px-3 py-2'>
 			<View
 				className='w-2 h-2 rounded-full'
 				style={{ backgroundColor: dotColor }}
@@ -122,10 +123,11 @@ const TripPickerPanel = ({
 	const { theme } = useTheme()
 	const { colors } = theme
 
+	const mapControlsTop = useMapControlsTop()
 	const showConnector = startDotY != null && endDotY != null
 
 	return (
-		<View style={[{ position: 'absolute', top: 64, start: 96, end: 96, borderRadius: 16, overflow: 'hidden', zIndex: 10 }, theme.components.cardElevated]}>
+		<View style={[{ position: 'absolute', top: mapControlsTop, start: 64, end: 64, borderRadius: 16, overflow: 'hidden', zIndex: 10 }, theme.components.cardElevated]}>
 			<View className='relative'>
 				{showConnector && (
 					<View
@@ -179,7 +181,7 @@ const TripPickerPanel = ({
 				<Pressable
 					onPress={onAddNewWaypoint}
 					disabled={!canAddWaypoint}
-					className='flex-row items-center justify-center gap-2 py-3'
+					className='flex-row items-center justify-center gap-2 py-2'
 					style={{ opacity: canAddWaypoint ? 1 : 0.4, borderTopColor: colors.divider, borderTopWidth: theme.borderWidths.subtle }}
 				>
 					<Ionicons name='add-circle-outline' size={18} color={colors.info} />
@@ -189,7 +191,7 @@ const TripPickerPanel = ({
 				<Pressable
 					onPress={onAddNewWaypoint}
 					disabled={!canAddWaypoint}
-					className='flex-row items-center justify-center gap-2 py-3'
+					className='flex-row items-center justify-center gap-2 py-2'
 					style={{ opacity: canAddWaypoint ? 1 : 0.4, borderTopColor: colors.divider, borderTopWidth: theme.borderWidths.subtle }}
 				>
 					<Ionicons name='add-circle-outline' size={18} color={colors.info} />
@@ -199,7 +201,7 @@ const TripPickerPanel = ({
 			{onClearDraft ? (
 				<Pressable
 					onPress={onClearDraft}
-					className='flex-row items-center justify-center gap-2 py-2.5'
+					className='flex-row items-center justify-center gap-2 py-2'
 					style={{ borderTopColor: colors.divider, borderTopWidth: theme.borderWidths.subtle }}
 				>
 					<Ionicons name='trash-outline' size={15} color={colors.error} />

@@ -23,6 +23,7 @@ import KeyboardScreen from '../../shared/components/KeyboardScreen'
 import { KeyboardAvoidingView, KeyboardProvider } from 'react-native-keyboard-controller'
 import MapControlButton from '../../shared/components/MapControlButton'
 import useMapControlsTop from '../../shared/hooks/useMapControlsTop'
+import useMyLocation from '../hooks/useMyLocation'
 
 export const TRIP_DRAFT_STORAGE_KEY = 'tripDraft.v2'
 export const TRIP_DRAFT_VERSION = 2
@@ -71,6 +72,7 @@ const RequestTrip = () => {
 
 	const dispatch = useDispatch()
 	const navigation = useNavigation()
+	const { locate, silentLocate, userLocation } = useMyLocation()
 	const route = useRoute()
 	const editTripId = route.params?.editTripId || null
 	const fromExpiryPush = route.params?.fromExpiryPush === true
@@ -225,17 +227,6 @@ const RequestTrip = () => {
 		return () => clearTimeout(timer)
 	}, [activeTourId, draftLoaded, isTourSeen, startTour, tourReady])
 
-	// Removed: this used to force bookingStep to 2 (the details screen) any time the guided
-	// tour's currentStep pointed at a details-screen target (timingNow/timingLater/
-	// vehicleCategory/confirmTrip) — regardless of whether the user had actually pressed the
-	// real "التالي" button. That's what caused two bugs: (1) the details screen could appear
-	// immediately instead of the map, and (2) finishing the map portion of the tour auto-jumped
-	// to the details screen on its own. Now bookingStep only ever changes via the explicit
-	// "التالي"/"تعديل" buttons below. If the tour reaches a details-screen step while still on
-	// the map, its target simply isn't mounted yet, so TourOverlay just waits (renders nothing)
-	// until the user presses the real "التالي" button — at which point the details screen
-	// mounts, the target registers, and the tour picks the explanation back up right there.
-
 	const handleMapPress = (coord) => {
 		const pin = { lat: coord.latitude, lng: coord.longitude, name: 'موقع محدد على الخريطة' }
 		const target = pickTarget
@@ -254,7 +245,6 @@ const RequestTrip = () => {
 
 		applyPin(pin)
 
-		// لو فيه مكان معروف قريب من نقطة الضغطة، بدّل الاسم الافتراضي باسمه
 		nearestPlaceRequest(coord.latitude, coord.longitude)
 			.then(res => {
 				const nearest = res.data?.data
@@ -323,6 +313,8 @@ const RequestTrip = () => {
 			console.warn('getRouteRequest failed:', err?.response?.status, err?.response?.data || err.message)
 		})
 	}, [tripDraft.startPin, tripDraft.endPin, tripDraft.waypoints])
+
+	useEffect(() => { silentLocate() }, [silentLocate])
 
 	const handleConfirm = async ({ estimatedPrice }) => {
 		if (submissionLock.current) return
@@ -470,140 +462,143 @@ const RequestTrip = () => {
 	return (
 		<View style={{ flex: 1 }}>
 			{bookingStep === 1 ? <>
-			<TripRouteMap
-				startPin={tripDraft.startPin} endPin={tripDraft.endPin} waypoints={tripDraft.waypoints}
-				routeCoordinates={tripDraft.route?.coordinates || []}
-				onMapPress={handleMapPress}
-				controlsTop={topBarOffset}
-				onClearDraft={clearTripDraft}
-				tourId={TOUR_IDS.TRIP_REQUEST}
-			/>
+				<TripRouteMap
+					startPin={tripDraft.startPin} endPin={tripDraft.endPin} waypoints={tripDraft.waypoints}
+					routeCoordinates={tripDraft.route?.coordinates || []}
+					onMapPress={handleMapPress}
+					controlsTop={topBarOffset}
+					onLocateMe={locate}
+					userLocation={userLocation}
+					onClearDraft={clearTripDraft}
+					tourId={TOUR_IDS.TRIP_REQUEST}
+				/>
 
-			<MapControlButton
-				onPress={() => { Keyboard.dismiss(); navigation.goBack(); }}
-				accessibilityLabel='رجوع'
-				style={{ position: 'absolute', top: topBarOffset, start: 12, zIndex: 10 }}
-			>
-				<BackIcon size={22} color={colors.textPrimary} />
-			</MapControlButton>
-
-			<TripPickerPanel
-				startPin={tripDraft.startPin}
-				endPin={tripDraft.endPin}
-				waypointPins={tripDraft.waypoints}
-				pickTarget={pickTarget}
-				activeWaypointIndex={activeWaypointIndex}
-				tourId={TOUR_IDS.TRIP_REQUEST}
-				onClearDraft={draftExists ? clearTripDraft : undefined}
-				onPickStart={() => setPickTarget('start')}
-				onPickEnd={() => setPickTarget('end')}
-				onPickWaypoint={handlePickWaypoint}
-				canAddWaypoint={!tripDraft.waypoints.some(wp => !wp)}
-				onAddNewWaypoint={handleAddNewWaypoint}
-				onDeleteWaypoint={handleDeleteWaypoint}
-				onSelectStart={handleSelectStart}
-				onSelectEnd={handleSelectEnd}
-				onSelectWaypoint={handleSelectWaypoint}
-			/>
-
-			<Pressable
-				onPress={() => { Keyboard.dismiss(); navigation.navigate('SuggestPlace'); }}
-				className='absolute self-center px-4 py-2 rounded-full'
-				style={{ bottom: bottomBarOffset + 112, backgroundColor: colors.overlay, borderColor: colors.border, borderWidth: theme.borderWidths.subtle, ...elevation.floating }}
-			>
-				<Text style={{ ...theme.typography.caption, color: colors.primary, fontWeight: '700' }}>المكان مش موجود؟ اقترحه لنا</Text>
-			</Pressable>
-
-			{toast ? (
-				<View className='absolute top-28 self-center z-50 rounded-full px-5 py-3' style={{ backgroundColor: colors.surfaceElevated, ...elevation.floating }}>
-					<Text style={{ ...theme.typography.body, fontWeight: '600', color: colors.textPrimary }}>{toast}</Text>
-				</View>
-			) : null}
-
-			<View style={{ position: 'absolute', bottom: bottomBarOffset, start: 20, end: 20, gap: 9 }}>
-				{tripDraft.route ? (
-					<View className='flex-row items-center justify-between px-4 py-3' style={{ backgroundColor: colors.overlay, borderColor: colors.border, borderWidth: theme.borderWidths.subtle, borderRadius: 18, ...elevation.card }}>
-						{[
-							{ icon: 'map-outline', label: 'المسافة', value: tripDraft.route.distanceKm != null ? `${tripDraft.route.distanceKm} كم` : '—' },
-							{ icon: 'time-outline', label: 'الوقت', value: tripDraft.route.durationMin != null ? `${tripDraft.route.durationMin} دقيقة` : '—' },
-						].map(item => (
-							<View key={item.label} className='flex-1 items-center gap-1'>
-								<Ionicons name={item.icon} size={17} color={colors.primary} />
-								<Text style={{ ...theme.typography.tiny, color: colors.textSecondary }}>{item.label}</Text>
-								<Text style={{ ...theme.typography.caption, fontWeight: '700', color: colors.textPrimary }}>{item.value}</Text>
-							</View>
-						))}
-					</View>
-				) : (
-					<Text className='text-center' style={{ ...theme.typography.caption, color: colors.textSecondary }}>حدد نقطة البداية ونقطة النهاية أولًا علشان تقدر تكمل.</Text>
-				)}
-				<View className='flex-row gap-3'>
-				<TourTarget tourId={TOUR_IDS.TRIP_REQUEST} targetId='saveTrip' asChild>
-					<Pressable
-						onPress={openSaveModal}
-						disabled={!tripDraft.startPin && !tripDraft.endPin}
-						className='px-5 items-center justify-center'
-						style={{
-							backgroundColor: colors.surfaceElevated,
-							borderColor: colors.border,
-							borderWidth: theme.borderWidths.subtle,
-							borderRadius: 20,
-							opacity: tripDraft.startPin || tripDraft.endPin ? 1 : 0.5,
-							...elevation.card,
-						}}
-					>
-						<Ionicons name='bookmark-outline' size={20} color={colors.primary} />
-						<Text className='mt-1' style={{ ...theme.typography.caption, fontWeight: '700', color: colors.primary }}>حفظ</Text>
-					</Pressable>
-				</TourTarget>
-				<Pressable
-					onPress={() => {
-						setScheduleReferenceTime(new Date())
-						setBookingStep(2)
-					}}
-					disabled={!tripDraft.route}
-					className='flex-1'
-					style={{
-						backgroundColor: tripDraft.route ? colors.primary : colors.surfaceElevated,
-						paddingVertical: 14,
-						borderRadius: 20,
-						alignItems: 'center',
-					}}
+				<MapControlButton
+					onPress={() => { Keyboard.dismiss(); navigation.goBack(); }}
+					accessibilityLabel='رجوع'
+					style={{ position: 'absolute', top: topBarOffset, start: 12, zIndex: 10 }}
 				>
-					<Text style={{ ...theme.typography.subtitle, color: tripDraft.route ? colors.onPrimary : colors.textDisabled, fontWeight: '700' }}>التالي</Text>
-				</Pressable>
+					<BackIcon size={22} color={colors.textPrimary} />
+				</MapControlButton>
+
+				<TripPickerPanel
+					startPin={tripDraft.startPin}
+					endPin={tripDraft.endPin}
+					waypointPins={tripDraft.waypoints}
+					pickTarget={pickTarget}
+					activeWaypointIndex={activeWaypointIndex}
+					tourId={TOUR_IDS.TRIP_REQUEST}
+					onClearDraft={draftExists ? clearTripDraft : undefined}
+					onPickStart={() => setPickTarget('start')}
+					onPickEnd={() => setPickTarget('end')}
+					onPickWaypoint={handlePickWaypoint}
+					canAddWaypoint={!tripDraft.waypoints.some(wp => !wp)}
+					onAddNewWaypoint={handleAddNewWaypoint}
+					onDeleteWaypoint={handleDeleteWaypoint}
+					onSelectStart={handleSelectStart}
+					onSelectEnd={handleSelectEnd}
+					onSelectWaypoint={handleSelectWaypoint}
+				/>
+
+
+
+				{toast ? (
+					<View className='absolute top-28 self-center z-50 rounded-full px-5 py-3' style={{ backgroundColor: colors.surfaceElevated, ...elevation.floating }}>
+						<Text style={{ ...theme.typography.body, fontWeight: '600', color: colors.textPrimary }}>{toast}</Text>
+					</View>
+				) : null}
+
+				<View style={{ position: 'absolute', bottom: bottomBarOffset, start: 20, end: 20, gap: 9 }}>
+					<Pressable
+						onPress={() => { Keyboard.dismiss(); navigation.navigate('SuggestPlace'); }}
+						className='px-4 py-2 rounded-full'
+						style={{ alignSelf: 'center', backgroundColor: colors.overlay, borderColor: colors.border, borderWidth: theme.borderWidths.subtle, ...elevation.floating }}
+					>
+						<Text style={{ ...theme.typography.caption, color: colors.primary, fontWeight: '700' }}>المكان مش موجود؟ اقترحه لنا</Text>
+					</Pressable>
+					{tripDraft.route ? (
+						<View className='flex-row items-center justify-between px-4 py-3' style={{ backgroundColor: colors.overlay, borderColor: colors.border, borderWidth: theme.borderWidths.subtle, borderRadius: 18, ...elevation.card }}>
+							{[
+								{ icon: 'map-outline', label: 'المسافة', value: tripDraft.route.distanceKm != null ? `${tripDraft.route.distanceKm} كم` : '—' },
+								{ icon: 'time-outline', label: 'الوقت', value: tripDraft.route.durationMin != null ? `${tripDraft.route.durationMin} دقيقة` : '—' },
+							].map(item => (
+								<View key={item.label} className='flex-1 items-center gap-1'>
+									<Ionicons name={item.icon} size={17} color={colors.primary} />
+									<Text style={{ ...theme.typography.tiny, color: colors.textSecondary }}>{item.label}</Text>
+									<Text style={{ ...theme.typography.caption, fontWeight: '700', color: colors.textPrimary }}>{item.value}</Text>
+								</View>
+							))}
+						</View>
+					) : (
+						<Text className='text-center' style={{ ...theme.typography.caption, color: colors.textSecondary }}>حدد نقطة البداية ونقطة النهاية أولًا علشان تقدر تكمل.</Text>
+					)}
+					<View className='flex-row gap-3'>
+						<TourTarget tourId={TOUR_IDS.TRIP_REQUEST} targetId='saveTrip' asChild>
+							<Pressable
+								onPress={openSaveModal}
+								disabled={!tripDraft.startPin && !tripDraft.endPin}
+								className='px-5 items-center justify-center'
+								style={{
+									backgroundColor: colors.surfaceElevated,
+									borderColor: colors.border,
+									borderWidth: theme.borderWidths.subtle,
+									borderRadius: 20,
+									opacity: tripDraft.startPin || tripDraft.endPin ? 1 : 0.5,
+									...elevation.card,
+								}}
+							>
+								<Ionicons name='bookmark-outline' size={20} color={colors.primary} />
+								<Text className='mt-1' style={{ ...theme.typography.caption, fontWeight: '700', color: colors.primary }}>حفظ</Text>
+							</Pressable>
+						</TourTarget>
+						<Pressable
+							onPress={() => {
+								setScheduleReferenceTime(new Date())
+								setBookingStep(2)
+							}}
+							disabled={!tripDraft.route}
+							className='flex-1'
+							style={{
+								backgroundColor: tripDraft.route ? colors.primary : colors.surfaceElevated,
+								paddingVertical: 14,
+								borderRadius: 20,
+								alignItems: 'center',
+							}}
+						>
+							<Text style={{ ...theme.typography.subtitle, color: tripDraft.route ? colors.onPrimary : colors.textDisabled, fontWeight: '700' }}>التالي</Text>
+						</Pressable>
+					</View>
 				</View>
-			</View>
 			</> : (
 				<SafeAreaView edges={['top', 'bottom', 'left', 'right']} style={{ flex: 1, backgroundColor: colors.background }}>
-				<TripBookingDetails
-					route={tripDraft.route}
-					minimumScheduledTime={new Date(scheduleReferenceTime.getTime() + SCHEDULED_TIME_MIN_LEAD_MS)}
-					maximumScheduledTime={new Date(scheduleReferenceTime.getTime() + SCHEDULED_TIME_MAX_LEAD_MS)}
-					timing={timing}
-					onTimingChange={value => {
-						setTiming(value)
-						if (value === 'later') setScheduleReferenceTime(new Date())
-						if (value === 'now') setScheduledTime(null)
-					}}
-					scheduledTime={scheduledTime}
-					onScheduledTimeChange={setScheduledTime}
-					passengerCount={passengerCount}
-					onPassengerCountChange={setPassengerCount}
-					vehicleCategory={vehicleCategory}
-					onVehicleCategoryChange={setVehicleCategory}
-					paymentMethod={paymentMethod}
-					onPaymentMethodChange={setPaymentMethod}
-					tourId={TOUR_IDS.TRIP_REQUEST}
-					driverNotes={driverNotes}
-					onDriverNotesChange={setDriverNotes}
-					submitting={submitting}
-					error={bookingError}
-					onConfirm={handleConfirm}
-					onEditRoute={() => setBookingStep(1)}
-					hasDraft={draftExists}
-					onClearDraft={clearTripDraft}
-				/>
+					<TripBookingDetails
+						route={tripDraft.route}
+						minimumScheduledTime={new Date(scheduleReferenceTime.getTime() + SCHEDULED_TIME_MIN_LEAD_MS)}
+						maximumScheduledTime={new Date(scheduleReferenceTime.getTime() + SCHEDULED_TIME_MAX_LEAD_MS)}
+						timing={timing}
+						onTimingChange={value => {
+							setTiming(value)
+							if (value === 'later') setScheduleReferenceTime(new Date())
+							if (value === 'now') setScheduledTime(null)
+						}}
+						scheduledTime={scheduledTime}
+						onScheduledTimeChange={setScheduledTime}
+						passengerCount={passengerCount}
+						onPassengerCountChange={setPassengerCount}
+						vehicleCategory={vehicleCategory}
+						onVehicleCategoryChange={setVehicleCategory}
+						paymentMethod={paymentMethod}
+						onPaymentMethodChange={setPaymentMethod}
+						tourId={TOUR_IDS.TRIP_REQUEST}
+						driverNotes={driverNotes}
+						onDriverNotesChange={setDriverNotes}
+						submitting={submitting}
+						error={bookingError}
+						onConfirm={handleConfirm}
+						onEditRoute={() => setBookingStep(1)}
+						hasDraft={draftExists}
+						onClearDraft={clearTripDraft}
+					/>
 				</SafeAreaView>
 			)}
 
@@ -635,118 +630,118 @@ const RequestTrip = () => {
 						<Pressable className='flex-1 items-center justify-center px-5' style={{ backgroundColor: colors.backdrop }} onPress={() => setSaveModalVisible(false)}>
 							<Pressable className='w-full' style={theme.components.modal} onPress={event => event.stopPropagation()}>
 								<KeyboardScreen style={{ flex: 0, maxHeight: '90%' }} contentContainerStyle={{ padding: 20, gap: 16 }}>
-						<View className='flex-row items-center justify-between'>
-							<Text style={{ ...theme.typography.title, color: colors.textPrimary }}>حفظ في المفضلة</Text>
-							<Pressable onPress={() => setSaveModalVisible(false)}>
-								<Ionicons name='close' size={24} color={colors.iconInactive} />
-							</Pressable>
-						</View>
-
-						<View className='flex-row gap-2'>
-							{[
-								{ id: 'place', label: 'مكان محفوظ', disabled: !tripDraft.endPin && !tripDraft.startPin },
-								{ id: 'trip', label: 'مسار رحلة كامل', disabled: !tripDraft.startPin || !tripDraft.endPin },
-							].map(option => {
-								const active = saveSelectionMade && saveType === option.id
-								return (
-									<Pressable
-										key={option.id}
-										disabled={option.disabled}
-									onPress={() => {
-											setSaveType(option.id)
-											setSaveSelectionMade(true)
-											const place = savePlaceTarget === 'start' ? tripDraft.startPin : tripDraft.endPin
-											setSaveName(option.id === 'trip' ? `${tripDraft.startPin?.name || 'البداية'} ← ${tripDraft.endPin?.name || 'الوجهة'}` : place?.name || '')
-										}}
-										className='flex-1 items-center py-3'
-										style={{
-											backgroundColor: active ? colors.primaryMuted : colors.surface,
-											borderColor: active ? colors.primary : colors.border,
-											borderWidth: theme.borderWidths.subtle,
-											borderRadius: 16,
-											opacity: option.disabled ? 0.45 : 1,
-										}}
-									>
-										<Text style={{ ...theme.typography.caption, fontWeight: '700', color: active ? colors.primary : colors.textSecondary }}>{option.label}</Text>
-									</Pressable>
-								)
-							})}
-						</View>
-
-						{saveSelectionMade && saveType === 'place' ? (
-							<View>
-								<Text className='mb-2' style={{ ...theme.typography.caption, fontWeight: '600', color: colors.textSecondary }}>اختار النقطة اللي عايز تحفظها</Text>
-								<View className='flex-row gap-2'>
-									{[
-										{ id: 'start', label: 'نقطة البداية', icon: 'radio-button-on', pin: tripDraft.startPin },
-										{ id: 'end', label: 'نقطة النهاية', icon: 'location', pin: tripDraft.endPin },
-									].map(option => {
-										const active = savePlaceTarget === option.id
-										return (
-											<Pressable
-												key={option.id}
-												disabled={!option.pin}
-												onPress={() => {
-													setSavePlaceTarget(option.id)
-													setSaveName(option.pin?.name || '')
-												}}
-												className='flex-1 flex-row items-center justify-center gap-2 py-3'
-												style={{
-													backgroundColor: active ? colors.primaryMuted : colors.surface,
-													borderColor: active ? colors.primary : colors.border,
-													borderWidth: theme.borderWidths.subtle,
-													borderRadius: 14,
-													opacity: option.pin ? 1 : 0.4,
-												}}
-											>
-												<Ionicons name={option.icon} size={17} color={active ? colors.primary : colors.iconInactive} />
-												<Text style={{ ...theme.typography.caption, fontWeight: '700', color: active ? colors.primary : colors.textSecondary }}>{option.label}</Text>
-											</Pressable>
-										)
-									})}
-								</View>
-							</View>
-						) : null}
-
-						{saveSelectionMade ? <>
-						<AppTextField
-							kind='text'
-							value={saveName}
-							onChangeText={setSaveName}
-							placeholder={saveType === 'place' ? 'اسم المكان، مثل البيت' : 'اسم الرحلة، مثل طريق الجامعة'}
-							style={{ ...theme.typography.body }}
-						/>
-
-						<View>
-							<Text className='mb-2' style={{ ...theme.typography.caption, fontWeight: '600', color: colors.textSecondary }}>اختار أيقونة</Text>
-							<View className='flex-row flex-wrap gap-2'>
-								{FAVORITE_ICONS.map(icon => {
-									const active = saveIcon === icon
-									return (
-										<Pressable
-											key={icon}
-											onPress={() => setSaveIcon(icon)}
-											className='w-11 h-11 items-center justify-center'
-											style={{
-												backgroundColor: active ? colors.primaryMuted : colors.surfaceElevated,
-												borderColor: active ? colors.primary : colors.border,
-												borderWidth: theme.borderWidths.subtle,
-												borderRadius: 14,
-											}}
-										>
-											<Ionicons name={icon} size={20} color={active ? colors.primary : colors.iconInactive} />
+									<View className='flex-row items-center justify-between'>
+										<Text style={{ ...theme.typography.title, color: colors.textPrimary }}>حفظ في المفضلة</Text>
+										<Pressable onPress={() => setSaveModalVisible(false)}>
+											<Ionicons name='close' size={24} color={colors.iconInactive} />
 										</Pressable>
-									)
-								})}
-							</View>
-						</View>
+									</View>
 
-						<Pressable disabled={saving} onPress={handleSaveFavorite} className='items-center py-4' style={{ backgroundColor: colors.primary, borderRadius: 16, opacity: saving ? 0.7 : 1 }}>
-							{saving ? <ActivityIndicator color={colors.onPrimary} /> : <Text style={{ ...theme.typography.subtitle, color: colors.onPrimary }}>حفظ</Text>}
-						</Pressable>
-						</> : (
-							<Text className='text-center' style={{ ...theme.typography.caption, color: colors.textSecondary }}>اختار الأول إذا كنت عايز تحفظ مكان أو رحلة كاملة.</Text>
-						)}
+									<View className='flex-row gap-2'>
+										{[
+											{ id: 'place', label: 'مكان محفوظ', disabled: !tripDraft.endPin && !tripDraft.startPin },
+											{ id: 'trip', label: 'مسار رحلة كامل', disabled: !tripDraft.startPin || !tripDraft.endPin },
+										].map(option => {
+											const active = saveSelectionMade && saveType === option.id
+											return (
+												<Pressable
+													key={option.id}
+													disabled={option.disabled}
+													onPress={() => {
+														setSaveType(option.id)
+														setSaveSelectionMade(true)
+														const place = savePlaceTarget === 'start' ? tripDraft.startPin : tripDraft.endPin
+														setSaveName(option.id === 'trip' ? `${tripDraft.startPin?.name || 'البداية'} ← ${tripDraft.endPin?.name || 'الوجهة'}` : place?.name || '')
+													}}
+													className='flex-1 items-center py-3'
+													style={{
+														backgroundColor: active ? colors.primaryMuted : colors.surface,
+														borderColor: active ? colors.primary : colors.border,
+														borderWidth: theme.borderWidths.subtle,
+														borderRadius: 16,
+														opacity: option.disabled ? 0.45 : 1,
+													}}
+												>
+													<Text style={{ ...theme.typography.caption, fontWeight: '700', color: active ? colors.primary : colors.textSecondary }}>{option.label}</Text>
+												</Pressable>
+											)
+										})}
+									</View>
+
+									{saveSelectionMade && saveType === 'place' ? (
+										<View>
+											<Text className='mb-2' style={{ ...theme.typography.caption, fontWeight: '600', color: colors.textSecondary }}>اختار النقطة اللي عايز تحفظها</Text>
+											<View className='flex-row gap-2'>
+												{[
+													{ id: 'start', label: 'نقطة البداية', icon: 'radio-button-on', pin: tripDraft.startPin },
+													{ id: 'end', label: 'نقطة النهاية', icon: 'location', pin: tripDraft.endPin },
+												].map(option => {
+													const active = savePlaceTarget === option.id
+													return (
+														<Pressable
+															key={option.id}
+															disabled={!option.pin}
+															onPress={() => {
+																setSavePlaceTarget(option.id)
+																setSaveName(option.pin?.name || '')
+															}}
+															className='flex-1 flex-row items-center justify-center gap-2 py-3'
+															style={{
+																backgroundColor: active ? colors.primaryMuted : colors.surface,
+																borderColor: active ? colors.primary : colors.border,
+																borderWidth: theme.borderWidths.subtle,
+																borderRadius: 14,
+																opacity: option.pin ? 1 : 0.4,
+															}}
+														>
+															<Ionicons name={option.icon} size={17} color={active ? colors.primary : colors.iconInactive} />
+															<Text style={{ ...theme.typography.caption, fontWeight: '700', color: active ? colors.primary : colors.textSecondary }}>{option.label}</Text>
+														</Pressable>
+													)
+												})}
+											</View>
+										</View>
+									) : null}
+
+									{saveSelectionMade ? <>
+										<AppTextField
+											kind='text'
+											value={saveName}
+											onChangeText={setSaveName}
+											placeholder={saveType === 'place' ? 'اسم المكان، مثل البيت' : 'اسم الرحلة، مثل طريق الجامعة'}
+											style={{ ...theme.typography.body }}
+										/>
+
+										<View>
+											<Text className='mb-2' style={{ ...theme.typography.caption, fontWeight: '600', color: colors.textSecondary }}>اختار أيقونة</Text>
+											<View className='flex-row flex-wrap gap-2'>
+												{FAVORITE_ICONS.map(icon => {
+													const active = saveIcon === icon
+													return (
+														<Pressable
+															key={icon}
+															onPress={() => setSaveIcon(icon)}
+															className='w-11 h-11 items-center justify-center'
+															style={{
+																backgroundColor: active ? colors.primaryMuted : colors.surfaceElevated,
+																borderColor: active ? colors.primary : colors.border,
+																borderWidth: theme.borderWidths.subtle,
+																borderRadius: 14,
+															}}
+														>
+															<Ionicons name={icon} size={20} color={active ? colors.primary : colors.iconInactive} />
+														</Pressable>
+													)
+												})}
+											</View>
+										</View>
+
+										<Pressable disabled={saving} onPress={handleSaveFavorite} className='items-center py-4' style={{ backgroundColor: colors.primary, borderRadius: 16, opacity: saving ? 0.7 : 1 }}>
+											{saving ? <ActivityIndicator color={colors.onPrimary} /> : <Text style={{ ...theme.typography.subtitle, color: colors.onPrimary }}>حفظ</Text>}
+										</Pressable>
+									</> : (
+										<Text className='text-center' style={{ ...theme.typography.caption, color: colors.textSecondary }}>اختار الأول إذا كنت عايز تحفظ مكان أو رحلة كاملة.</Text>
+									)}
 								</KeyboardScreen>
 							</Pressable>
 						</Pressable>

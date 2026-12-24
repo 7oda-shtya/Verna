@@ -115,7 +115,7 @@ export default function TripRatingScreen() {
   const finishDriver = () => {
     Keyboard.dismiss();
     dispatch(clearActiveTrip());
-    navigation.navigate('DriverTabs', { screen: 'Home' });
+    navigation.reset({ index: 0, routes: [{ name: 'DriverTabs', params: { screen: 'Home' } }] });
   };
 
   const submitRating = async () => {
@@ -207,7 +207,7 @@ export default function TripRatingScreen() {
   return (
     <View style={{ flex: 1, backgroundColor: colors.background }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 18, paddingTop: 16, paddingBottom: 12 }}>
-        <Pressable onPress={() => (hasRated ? finishAfterExistingRating() : navigation.goBack())} accessibilityRole='button' accessibilityLabel='رجوع' style={{ width: 42, height: 42, borderRadius: 21, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surfaceElevated }}>
+        <Pressable onPress={() => (isDriver ? finishDriver() : hasRated ? finishAfterExistingRating() : navigation.goBack())} accessibilityRole='button' accessibilityLabel='رجوع' style={{ width: 42, height: 42, borderRadius: 21, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surfaceElevated }}>
           <BackIcon size={20} color={colors.textPrimary} />
         </Pressable>
         <Text style={{ ...theme.typography.title, color: colors.textPrimary }}>تقييم الرحلة</Text>

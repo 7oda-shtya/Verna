@@ -182,7 +182,7 @@ export default function TripTrackingScreen({ route, navigation }) {
         await cancelBookedTripRequest(trip.id);
         setLocalStatus('CANCELLED');
         setCancelModalVisible(false);
-        navigation.navigate('DriverTabs');
+        navigation.reset({ index: 0, routes: [{ name: 'DriverTabs' }] });
         dispatch(clearActiveTrip());
         return;
       }

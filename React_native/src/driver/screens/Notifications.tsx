@@ -1,6 +1,7 @@
-import React, { useCallback, useState } from 'react'
-import { useFocusEffect } from '@react-navigation/native'
-import { ActivityIndicator, FlatList, Pressable, RefreshControl, Text, View } from 'react-native'
+import React, { useCallback, useEffect, useMemo, useState } from 'react'
+import * as ExpoNotifications from 'expo-notifications'
+import { ActivityIndicator, AppState, Pressable, RefreshControl, SectionList, Text, View } from 'react-native'
+import { formatNotificationTime, groupNotificationsByDay } from '../../shared/utils/notificationTime'
 import { Ionicons } from '@expo/vector-icons'
 import DriverHeader from '../components/DriverHeader'
 import client from '../../api/client'
@@ -17,16 +18,24 @@ const DriverNotifications = () => {
 	const [refreshing, setRefreshing] = useState(false)
 	const [error, setError] = useState('')
 	const [markingAsRead, setMarkingAsRead] = useState<string | null>(null)
+	const [now, setNow] = useState(() => new Date())
+	const sections = useMemo(() => groupNotificationsByDay(notifications, now), [notifications, now])
 
-	const loadNotifications = useCallback(async ({ refresh = false }: { refresh?: boolean } = {}) => {
+	useEffect(() => {
+		const timer = setInterval(() => setNow(new Date()), 60000)
+		return () => clearInterval(timer)
+	}, [])
+
+	const loadNotifications = useCallback(async ({ refresh = false, silent = false }: { refresh?: boolean; silent?: boolean } = {}) => {
 		try {
 			if (refresh) setRefreshing(true)
-			else setLoading(true)
-			setError('')
+			if (!silent) setError('')
 			const response = await client.get('/shared/notifications')
 			setNotifications(response.data?.data?.notifications ?? [])
+			setNow(new Date())
+			setError('')
 		} catch (err) {
-			setError('تعذر تحميل الإخطارات. حاول مرة أخرى.')
+			if (!silent) setError('تعذر تحميل الإخطارات. حاول مرة أخرى.')
 			console.error('Failed to load notifications:', err)
 		} finally {
 			setLoading(false)
@@ -34,9 +43,20 @@ const DriverNotifications = () => {
 		}
 	}, [])
 
-	useFocusEffect(useCallback(() => {
+	useEffect(() => {
 		loadNotifications()
-	}, [loadNotifications]))
+	}, [loadNotifications])
+
+	useEffect(() => {
+		const pushSub = ExpoNotifications.addNotificationReceivedListener(() => loadNotifications({ silent: true }))
+		const appStateSub = AppState.addEventListener('change', state => {
+			if (state === 'active') loadNotifications({ silent: true })
+		})
+		return () => {
+			pushSub.remove()
+			appStateSub.remove()
+		}
+	}, [loadNotifications])
 
 	const handleMarkAsRead = useCallback(async (notificationId: string) => {
 		setMarkingAsRead(notificationId)
@@ -87,7 +107,7 @@ const DriverNotifications = () => {
 				<Ionicons name='notifications-outline' size={18} color={colors.onPrimary} />
 			</View>
 			<View className='flex-1 items-end'>
-				<Text numberOfLines={2} className='font-bold text-sm mb-1' style={{ color: colors.textPrimary }}>
+				<Text numberOfLines={2} className='text-sm mb-1' style={{ color: colors.textPrimary, fontWeight: item.read ? '600' : '800' }}>
 					{item.title}
 				</Text>
 				<Text numberOfLines={3} className='text-xs mb-2' style={{ color: colors.textSecondary }}>
@@ -98,7 +118,7 @@ const DriverNotifications = () => {
 						<View className='h-2 w-2 rounded-full' style={{ backgroundColor: colors.primary }} />
 					)}
 					<Text className='text-xs' style={{ color: colors.textSecondary }}>
-						{new Date(item.createdAt).toLocaleDateString('ar-EG')}
+						{formatNotificationTime(item.createdAt, now)}
 					</Text>
 					{markingAsRead === item.id && (
 						<ActivityIndicator size='small' color={colors.primary} />
@@ -166,11 +186,14 @@ const DriverNotifications = () => {
 						</View>
 					</View>
 				) : (
-					<FlatList
-						data={notifications}
+					<SectionList
+						sections={sections}
 						renderItem={renderNotificationItem}
 						keyExtractor={item => item.id}
-						scrollEnabled={true}
+						renderSectionHeader={({ section }) => (
+							<Text className='text-sm font-bold mt-2 mb-2' style={{ color: colors.textSecondary }}>{section.title}</Text>
+						)}
+						stickySectionHeadersEnabled={false}
 						showsVerticalScrollIndicator={false}
 						refreshControl={
 							<RefreshControl

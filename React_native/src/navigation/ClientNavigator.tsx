@@ -16,14 +16,27 @@ import SuggestPlaceScreen from '../client/screens/SuggestPlaceScreen'
 import Favorites from '../client/screens/Favorites'
 import TripRatingScreen from '../shared/screens/TripRatingScreen'
 import ClientPushNotificationListener from '../client/components/ClientPushNotificationListener'
+import ErrorBoundary from '../shared/components/ErrorBoundary'
+import { useTheme } from '../theme/useTheme'
+import { navigationRef } from './navigationRef'
 
 const Stack = createNativeStackNavigator()
 
 const ClientNavigator = () => {
+	const { theme } = useTheme()
+
 	return (
 		<>
 			<ClientPushNotificationListener />
-			<Stack.Navigator screenOptions={{ headerShown: false }} initialRouteName='ClientTabs'>
+			<Stack.Navigator
+				screenOptions={{ headerShown: false }}
+				initialRouteName='ClientTabs'
+				screenLayout={({ children }) => (
+					<ErrorBoundary theme={theme} onBack={() => { if (navigationRef.isReady() && navigationRef.canGoBack()) navigationRef.goBack() }}>
+						{children}
+					</ErrorBoundary>
+				)}
+			>
 			{/* الشاشة دي هي اللي فيها التابز الأربعة والناف بار العائم */}
 			<Stack.Screen name='ClientTabs' component={ClientTabs} />
 
@@ -32,7 +45,7 @@ const ClientNavigator = () => {
 			<Stack.Screen name='Offers' component={Offers} options={{ animation: 'slide_from_right' }} />
 			<Stack.Screen name='EditProfile' component={EditProfile} options={{ animation: 'slide_from_right' }} />
 			<Stack.Screen name='TripTracking' component={TripTrackingScreen} options={{ animation: 'slide_from_right' }} />
-			<Stack.Screen name='TripChat' component={TripChatScreen} options={{ headerShown: true, title: 'محادثة الرحلة' }} />
+			<Stack.Screen name='TripChat' component={TripChatScreen} options={{ headerShown: false }} />
 			<Stack.Screen name='TripRating' component={TripRatingScreen} options={{ animation: 'slide_from_right' }} />
 			<Stack.Screen name='Favorites' component={Favorites} options={{ animation: 'slide_from_right' }} />
 			<Stack.Screen name='WalletRequests' component={WalletRequests} options={{ animation: 'slide_from_right' }} />

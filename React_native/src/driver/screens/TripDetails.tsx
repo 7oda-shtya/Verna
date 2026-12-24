@@ -1,5 +1,5 @@
-import React, { useRef, useState } from 'react';
-import { ActivityIndicator, Keyboard, Pressable, Text, View } from 'react-native';
+import React, { useEffect, useRef, useState } from 'react';
+import { ActivityIndicator, Keyboard, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useNavigation, useRoute } from '@react-navigation/native';
 import { useDispatch, useSelector } from 'react-redux';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -14,8 +14,15 @@ import { respondToOfferRequest } from '../../api/driver.api';
 import useTrackParty from '../../client/hooks/useTrackParty';
 import useLiveLocation from '../../client/hooks/useLiveLocation';
 import AppTextField from '../../shared/components/AppTextField';
-import KeyboardScreen from '../../shared/components/KeyboardScreen';
-import KeyboardStickyCard from '../../shared/components/KeyboardStickyCard';
+import { KeyboardStickyView } from 'react-native-keyboard-controller';
+
+const toPin = (lat: any, lng: any) => {
+  const pin = { lat: Number(lat), lng: Number(lng) };
+  return lat != null && lng != null && Number.isFinite(pin.lat) && Number.isFinite(pin.lng) ? pin : undefined;
+};
+const routePoint = (point: any) => Array.isArray(point)
+  ? toPin(point[1], point[0])
+  : toPin(point?.latitude ?? point?.lat, point?.longitude ?? point?.lng);
 
 export default function TripDetails() {
   const dispatch = useDispatch<any>();
@@ -36,6 +43,16 @@ export default function TripDetails() {
   const [fieldErrors, setFieldErrors] = useState<{ price?: string; timeToReach?: string }>({});
   const submitLockRef = useRef(false);
   const [offerId, setOfferId] = useState<string | null>(null);
+  const [keyboardVisible, setKeyboardVisible] = useState(false);
+
+  useEffect(() => {
+    const show = Keyboard.addListener('keyboardDidShow', () => setKeyboardVisible(true));
+    const hide = Keyboard.addListener('keyboardDidHide', () => setKeyboardVisible(false));
+    return () => {
+      show.remove();
+      hide.remove();
+    };
+  }, []);
   const savedOffer = useSelector((state: any) => state.trip.offers.find((offer: any) => offer.id === offerId));
   const counterPrice = savedOffer?.counterPrice ?? null;
   const offerStatusLabel = savedOffer?.status === 'ACCEPTED'
@@ -48,6 +65,12 @@ export default function TripDetails() {
   const offerStatusColor = savedOffer?.status === 'REJECTED' ? colors.error : colors.success;
   const { partyLocation, error: trackingError } = useTrackParty(trip?.id, Boolean(offerId));
   const { location, error: locationError } = useLiveLocation(trip?.id, Boolean(offerId), true);
+
+  const coords = Array.isArray(trip?.route?.coordinates) ? trip.route.coordinates : [];
+  const startPin = toPin(trip?.startLat, trip?.startLng) || routePoint(coords[0]);
+  const endPin = toPin(trip?.endLat, trip?.endLng) || routePoint(coords[coords.length - 1]);
+
+  if (!trip) return <View style={{ flex: 1, backgroundColor: colors.background }} />;
 
   const validPrice = Number.isFinite(Number(price)) && Number(price) > 0;
   const validTimeToReach = timeToReach.trim().length > 0;
@@ -72,10 +95,7 @@ export default function TripDetails() {
       setError('');
       const result = await (dispatch as any)(makeOffer({ tripId: trip.id, price: Number(price), timeToReach: timeToReach.trim() })).unwrap();
       setOfferId(result.offer.id);
-      navigation.navigate('DriverTabs', {
-        screen: openedFromMyOffers ? 'MyOffers' : 'Home',
-        params: { toast: 'تم إرسال عرضك' },
-      });
+      navigation.popTo('DriverTabs', { screen: openedFromMyOffers ? 'MyOffers' : 'Home', params: { toast: 'تم إرسال عرضك' } });
     } catch (requestError: any) {
       setError(requestError?.message || 'تعذر إرسال العرض حاليًا');
     } finally {
@@ -111,11 +131,22 @@ export default function TripDetails() {
     }
   };
 
+  const CARD = {
+    padding: 18,
+    gap: 12,
+    backgroundColor: colors.overlay,
+    borderColor: colors.border,
+    borderWidth: theme.borderWidths.subtle,
+    borderRadius: 24,
+    ...theme.shadows.floating,
+  };
+
   return (
     <View style={{ flex: 1, backgroundColor: colors.background }}>
+      <View style={StyleSheet.absoluteFill}>
       <TripRouteMap
-        startPin={Number.isFinite(trip.startLat) && Number.isFinite(trip.startLng) ? { lat: trip.startLat, lng: trip.startLng } : undefined}
-        endPin={Number.isFinite(trip.endLat) && Number.isFinite(trip.endLng) ? { lat: trip.endLat, lng: trip.endLng } : undefined}
+        startPin={startPin}
+        endPin={endPin}
         waypoints={Array.isArray(trip.waypoints) ? trip.waypoints : []}
         routeCoordinates={trip.route?.coordinates || []}
         onMapPress={() => {}}
@@ -125,6 +156,7 @@ export default function TripDetails() {
         partyLocation={partyLocation}
         controlsTop={mapControlsTop}
       />
+      </View>
 
       <MapControlButton
         onPress={() => navigation.goBack()}
@@ -133,37 +165,34 @@ export default function TripDetails() {
         <BackIcon size={20} color={colors.textPrimary} />
       </MapControlButton>
 
-      <KeyboardScreen
-        style={{ position: 'absolute', start: 12, end: 12, bottom: Math.max(insets.bottom, 10), maxHeight: '78%' }}
-        contentContainerStyle={{ justifyContent: 'flex-end' }}
-        keyboardShouldPersistTaps='handled'
-        showsVerticalScrollIndicator={false}>
-        <View style={{
-          padding: 18,
-          gap: 12,
-          backgroundColor: colors.overlay,
-          borderColor: colors.border,
-          borderWidth: theme.borderWidths.subtle,
-          borderTopLeftRadius: 24,
-          borderTopRightRadius: 24,
-          ...theme.shadows.floating,
-        }}>
-        <Text style={{ color: colors.textPrimary, fontWeight: '800', fontSize: 16, textAlign: 'right' }}>
+      <KeyboardStickyView
+        offset={{ closed: 0, opened: insets.bottom }}
+        style={{ position: 'absolute', start: 0, end: 0, bottom: 0, paddingHorizontal: 12, paddingBottom: Math.max(insets.bottom, 10), gap: 10 }}>
+        {!keyboardVisible ? (
+          <View style={[CARD, { maxHeight: 200 }]}>
+            <ScrollView nestedScrollEnabled keyboardShouldPersistTaps='handled' showsVerticalScrollIndicator={false} contentContainerStyle={{ gap: 12 }}>
+        <View style={{ alignItems: 'flex-start', gap: 12 }}>
+        <Text style={{ color: colors.textPrimary, fontWeight: '800', fontSize: 16 }}>
           {trip.startName || 'نقطة البداية'} ← {trip.endName || 'الوجهة'}
         </Text>
-        <Text style={{ color: colors.textSecondary, textAlign: 'right' }}>عدد الركاب: {trip.ridersCount || 1}</Text>
-        {trip.customerNote ? <Text style={{ color: colors.textSecondary, textAlign: 'right' }}>{trip.customerNote}</Text> : null}
+        <Text style={{ color: colors.textSecondary }}>عدد الركاب: {trip.ridersCount || 1}</Text>
+        {trip.customerNote ? <Text style={{ color: colors.textSecondary }}>{trip.customerNote}</Text> : null}
         {trip.route?.distanceKm ? (
-          <Text style={{ color: colors.textSecondary, textAlign: 'right' }}>
+          <Text style={{ color: colors.textSecondary }}>
             المسافة: {Number(trip.route.distanceKm).toFixed(1)} كم
             {trip.route?.durationMin ? ` — ${Math.round(trip.route.durationMin)} دقيقة` : ''}
           </Text>
         ) : null}
+        </View>
 
-        {error || trackingError || locationError ? <Text style={{ color: colors.error, textAlign: 'right' }}>{error || trackingError || locationError}</Text> : null}
+        {error || trackingError || locationError ? (
+          <View style={{ alignItems: 'flex-start' }}>
+            <Text style={{ color: colors.error }}>{error || trackingError || locationError}</Text>
+          </View>
+        ) : null}
         {offerId ? (
           <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-            <Text style={{ color: offerStatusColor, textAlign: 'right' }}>
+            <Text style={{ color: offerStatusColor }}>
               عرضك: {savedOffer?.price ?? price} ج.م · {offerStatusLabel}
             </Text>
             {savedOffer?.status === 'PENDING' ? (
@@ -175,7 +204,9 @@ export default function TripDetails() {
         ) : null}
         {counterPrice != null ? (
           <View style={{ gap: 8 }}>
-            <Text style={{ color: colors.textPrimary, textAlign: 'right' }}>العميل يقترح {counterPrice} ج.م</Text>
+            <View style={{ alignItems: 'flex-start' }}>
+              <Text style={{ color: colors.textPrimary }}>العميل يقترح {counterPrice} ج.م</Text>
+            </View>
             <View style={{ flexDirection: 'row', gap: 8 }}>
               <Pressable disabled={submitting} onPress={() => respondToCounter(true)} style={{ flex: 1, alignItems: 'center', padding: 11, borderRadius: 12, backgroundColor: colors.success }}>
                 <Text style={{ color: colors.onPrimary, fontWeight: '800' }}>قبول السعر</Text>
@@ -186,19 +217,12 @@ export default function TripDetails() {
             </View>
           </View>
         ) : null}
+            </ScrollView>
+          </View>
+        ) : null}
 
-        </View>
+        <View style={CARD}>
 
-        <KeyboardStickyCard
-          cardStyle={{
-            padding: 18,
-            gap: 12,
-            backgroundColor: colors.overlay,
-            borderColor: colors.border,
-            borderWidth: theme.borderWidths.subtle,
-            borderRadius: 24,
-            ...theme.shadows.floating,
-          }}>
         <View style={{ flexDirection: 'row', gap: 8 }}>
           <AppTextField
             kind='amount'
@@ -245,8 +269,8 @@ export default function TripDetails() {
           style={{ alignItems: 'center', padding: 13, borderRadius: 12, backgroundColor: colors.primary, opacity: submitting || !canSubmit || offerId ? 0.55 : 1 }}>
           {submitting ? <ActivityIndicator color={colors.onPrimary} /> : <Text style={{ color: colors.onPrimary, fontWeight: '800' }}>إرسال العرض</Text>}
         </Pressable>
-        </KeyboardStickyCard>
-      </KeyboardScreen>
+        </View>
+      </KeyboardStickyView>
     </View>
   );
 }

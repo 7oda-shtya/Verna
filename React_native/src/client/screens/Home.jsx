@@ -84,19 +84,23 @@ const ClientHome = () => {
 	useEffect(() => {
 		getMeRequest()
 			.then(response => dispatch(updateClientInfo(response.data?.data?.user || {})))
-			.catch(() => {})
+			.catch(() => { })
 	}, [dispatch])
 
-	useFocusEffect(useCallback(() => {
-		let cancelled = false
-		client.get('/client/trips').then(response => {
-			if (cancelled) return
+	const syncCurrentTrip = useCallback((isCancelled = () => false) => {
+		return client.get('/client/trips').then(response => {
+			if (isCancelled()) return
 			const latestTrip = (response.data?.data || [])[0]
 			if (latestTrip && ['PENDING', 'BOOKED', 'STARTED'].includes(latestTrip.status)) dispatch(hydrateCurrentTrip(latestTrip))
 			else if (hasActiveTrip) dispatch(clearCurrentTrip())
 		}).catch(error => console.warn('تعذر تحديث حالة الرحلة:', error.response?.data?.message || error.message))
+	}, [dispatch, hasActiveTrip])
+
+	useFocusEffect(useCallback(() => {
+		let cancelled = false
+		syncCurrentTrip(() => cancelled)
 		return () => { cancelled = true }
-	}, [dispatch, hasActiveTrip]))
+	}, [syncCurrentTrip]))
 
 	useEffect(() => {
 		if (!route.params?.tripSuccess) return
@@ -143,7 +147,7 @@ const ClientHome = () => {
 			<ScrollView
 				className='flex-1'
 				showsVerticalScrollIndicator={false}
-				refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => loadLeaderboard({ refresh: true })} tintColor={colors.primary} colors={[colors.primary]} />}
+				refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { syncCurrentTrip(); loadLeaderboard({ refresh: true }) }} tintColor={colors.primary} colors={[colors.primary]} />}
 				contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 12, paddingBottom: Math.max(130, tabBarSpace), gap: 16 }}>
 				<TemporaryBanBanner user={user} onShowDetails={() => setReputationDetailsVisible(true)} />
 				{!hasActiveTrip ? (user.isBanned ? (
@@ -250,35 +254,35 @@ const ClientHome = () => {
 					</View>
 				)}
 
-					<TourTarget tourId={TOUR_IDS.APP_GLOBAL} targetId='leaderboard' asChild>
-						<View className='rounded-3xl p-4 w-full' style={{ backgroundColor: colors.surface, ...elevation.card }}>
-					<View className='mb-3 flex-row items-center justify-between'>
-						<Text className='font-bold text-lg' style={{ color: colors.textPrimary }}>الأكثر نشاطًا هذا الأسبوع</Text>
-						<Ionicons name='trophy-outline' size={20} color={colors.warning} />
-					</View>
-					{loadingLeaderboard ? <View className='items-center justify-center py-6'><ActivityIndicator color={colors.primary} /></View> : leaderboardError ? (
-						<View className='flex-row items-center justify-between gap-3 py-2'>
-							<Text className='text-sm flex-1 text-right' style={{ color: colors.textSecondary }}>{leaderboardError}</Text>
-							<Pressable onPress={() => loadLeaderboard()} className='flex-row items-center gap-1 rounded-xl px-3 py-2' style={{ backgroundColor: colors.primaryMuted }}><Ionicons name='refresh' size={16} color={colors.primary} /><Text className='text-xs font-bold' style={{ color: colors.primary }}>إعادة المحاولة</Text></Pressable>
+				<TourTarget tourId={TOUR_IDS.APP_GLOBAL} targetId='leaderboard' asChild>
+					<View className='rounded-3xl p-4 w-full' style={{ backgroundColor: colors.surface, ...elevation.card }}>
+						<View className='mb-3 flex-row items-center justify-between'>
+							<Text className='font-bold text-lg' style={{ color: colors.textPrimary }}>الأكثر نشاطًا هذا الأسبوع</Text>
+							<Ionicons name='trophy-outline' size={20} color={colors.warning} />
 						</View>
-					) : leaderboard.length ? <View className='gap-3'>{leaderboard.slice(0, 5).map(item => {
-						const rankColor = item.rank === 1 ? colors.warning : item.rank === 2 ? colors.textSecondary : item.rank === 3 ? colors.error : colors.primary
-						const isMe = Boolean(item.isMe || (user.id && (item.id === user.id || item.user?.id === user.id)))
-						const name = item.user?.name?.trim() || item.user?.username?.trim() || 'مستخدم'
-						return <View key={`${item.id}-${item.rank}`} className='flex-row items-center justify-between rounded-2xl px-4 py-3' style={{ backgroundColor: isMe ? colors.primaryMuted : item.rank === 1 ? colors.warningMuted : colors.surfaceElevated, borderColor: isMe ? colors.primary : item.rank === 1 ? colors.warning : colors.border, borderWidth: theme.borderWidths.subtle }}>
-							<View className='flex-row items-center gap-3 flex-1'>
-								<View className='h-9 w-9 items-center justify-center rounded-full' style={{ backgroundColor: item.rank <= 3 ? colors.overlay : colors.primaryMuted }}><Text className='font-bold' style={{ color: rankColor }}>{item.rank <= 3 ? '★' : item.rank}</Text></View>
-								{item.user?.avatar ? <Image source={{ uri: item.user.avatar }} className='h-10 w-10 rounded-full' style={{ backgroundColor: colors.surfaceElevated }} /> : <View className='h-10 w-10 items-center justify-center rounded-full' style={{ backgroundColor: colors.surfaceElevated }}><Text className='font-bold' style={{ color: colors.primary }}>{getLeaderboardInitials(item)}</Text></View>}
-								<View className='flex-1'>
-									<Text numberOfLines={1} className='font-semibold' style={{ color: colors.textPrimary }}>{name}</Text>
-									{item.user?.username ? <Text numberOfLines={1} className='text-xs' style={{ color: colors.textSecondary }}>@{item.user.username}</Text> : null}
-								</View>
+						{loadingLeaderboard ? <View className='items-center justify-center py-6'><ActivityIndicator color={colors.primary} /></View> : leaderboardError ? (
+							<View className='flex-row items-center justify-between gap-3 py-2'>
+								<Text className='text-sm flex-1 text-right' style={{ color: colors.textSecondary }}>{leaderboardError}</Text>
+								<Pressable onPress={() => loadLeaderboard()} className='flex-row items-center gap-1 rounded-xl px-3 py-2' style={{ backgroundColor: colors.primaryMuted }}><Ionicons name='refresh' size={16} color={colors.primary} /><Text className='text-xs font-bold' style={{ color: colors.primary }}>إعادة المحاولة</Text></Pressable>
 							</View>
-							<Text className='font-bold' style={{ color: colors.textSecondary }}>{item.tripCount} رحلة</Text>
-						</View>
-					})}{myLeaderboardRank > 5 ? <Text className='text-xs text-right' style={{ color: colors.textSecondary }}>ترتيبك: #{myLeaderboardRank} · {myLeaderboardTripCount} رحلة</Text> : null}</View> : <Text className='text-sm' style={{ color: colors.textSecondary }}>لا توجد بيانات لليدر بورد حالياً.</Text>}
-						</View>
-					</TourTarget>
+						) : leaderboard.length ? <View className='gap-3'>{leaderboard.slice(0, 5).map(item => {
+							const rankColor = item.rank === 1 ? colors.warning : item.rank === 2 ? colors.textSecondary : item.rank === 3 ? colors.error : colors.primary
+							const isMe = Boolean(item.isMe || (user.id && (item.id === user.id || item.user?.id === user.id)))
+							const name = item.user?.name?.trim() || item.user?.username?.trim() || 'مستخدم'
+							return <View key={`${item.id}-${item.rank}`} className='flex-row items-center justify-between rounded-2xl px-4 py-3' style={{ backgroundColor: isMe ? colors.primaryMuted : item.rank === 1 ? colors.warningMuted : colors.surfaceElevated, borderColor: isMe ? colors.primary : item.rank === 1 ? colors.warning : colors.border, borderWidth: theme.borderWidths.subtle }}>
+								<View className='flex-row items-center gap-3 flex-1'>
+									<View className='h-9 w-9 items-center justify-center rounded-full' style={{ backgroundColor: item.rank <= 3 ? colors.overlay : colors.primaryMuted }}><Text className='font-bold' style={{ color: rankColor }}>{item.rank <= 3 ? '★' : item.rank}</Text></View>
+									{item.user?.avatar ? <Image source={{ uri: item.user.avatar }} className='h-10 w-10 rounded-full' style={{ backgroundColor: colors.surfaceElevated }} /> : <View className='h-10 w-10 items-center justify-center rounded-full' style={{ backgroundColor: colors.surfaceElevated }}><Text className='font-bold' style={{ color: colors.primary }}>{getLeaderboardInitials(item)}</Text></View>}
+									<View className='flex-1'>
+										<Text numberOfLines={1} className='font-semibold' style={{ color: colors.textPrimary }}>{name}</Text>
+										{item.user?.username ? <Text numberOfLines={1} className='text-xs' style={{ color: colors.textSecondary }}>@{item.user.username}</Text> : null}
+									</View>
+								</View>
+								<Text className='font-bold' style={{ color: colors.textSecondary }}>{item.tripCount} رحلة</Text>
+							</View>
+						})}{myLeaderboardRank > 5 ? <Text className='text-xs text-right' style={{ color: colors.textSecondary }}>ترتيبك: #{myLeaderboardRank} · {myLeaderboardTripCount} رحلة</Text> : null}</View> : <Text className='text-sm' style={{ color: colors.textSecondary }}>لا توجد بيانات لليدر بورد حالياً.</Text>}
+					</View>
+				</TourTarget>
 			</ScrollView>
 			<ReputationDetailsModal visible={reputationDetailsVisible} onClose={() => setReputationDetailsVisible(false)} reputation={reputation} banReason={user.banReason} />
 

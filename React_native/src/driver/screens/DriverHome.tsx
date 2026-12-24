@@ -9,7 +9,7 @@ import { Ionicons } from '@expo/vector-icons';
 import * as Notifications from 'expo-notifications';
 import DriverHeader from '../components/DriverHeader';
 import { useTheme } from '../../theme/useTheme';
-import { fetchActiveTrip, fetchAvailableTrips, removeAvailableTrip, upsertAvailableTrip } from '../../redux/slices/driver/tripSlice';
+import { clearAvailableTrips, fetchActiveTrip, fetchAvailableTrips, removeAvailableTrip, upsertAvailableTrip } from '../../redux/slices/driver/tripSlice';
 import { toggleDriverStatusRequest } from '../../api/driver.api';
 import { updateClientInfo } from '../../redux/slices/client/authSlice';
 import { emit, on } from '../../client/services/socket.service';
@@ -47,6 +47,7 @@ export default function DriverHome() {
   const [updatingStatus, setUpdatingStatus] = useState(false);
   const [statusError, setStatusError] = useState('');
   const [refreshing, setRefreshing] = useState(false);
+  const [initialLoaded, setInitialLoaded] = useState(false);
   const [socketTripIds, setSocketTripIds] = useState<Set<string>>(() => new Set());
   const [leaderboard, setLeaderboard] = useState([]);
   const [myRank, setMyRank] = useState<number | null>(null);
@@ -59,6 +60,7 @@ export default function DriverHome() {
     try {
       await Promise.all([dispatch(fetchAvailableTrips()), dispatch(fetchActiveTrip())]);
     } finally {
+      setInitialLoaded(true);
       if (pullToRefresh) setRefreshing(false);
     }
   }, [dispatch, isPendingReview]);
@@ -112,6 +114,7 @@ export default function DriverHome() {
     Promise.all([
       on('connect', resubscribe),
       on('ride:new', (trip: any) => {
+        if (!store.getState().auth?.isOnline) return;
         const alreadyAvailable = Boolean(trip?.id && store.getState().trip?.availableTrips?.some((item: any) => item.id === trip.id));
         dispatch(upsertAvailableTrip(trip));
         if (trip?.id) setSocketTripIds(current => new Set(current).add(trip.id));
@@ -146,10 +149,13 @@ export default function DriverHome() {
       const response = await toggleDriverStatusRequest(!isOnline);
       dispatch(updateClientInfo(response.data.data));
       if (!isOnline) refresh();
+      else dispatch(clearAvailableTrips());
     } catch (requestError: any) {
       setStatusError(requestError.response?.data?.message || 'تعذر تحديث حالة الاتصال، حاول مرة أخرى');
     } finally { setUpdatingStatus(false); }
   };
+
+  const visibleTrips = isOnline ? availableTrips : [];
 
   return <View style={{ flex: 1, backgroundColor: theme.colors.background }}>
   <DriverHeader />
@@ -159,10 +165,10 @@ export default function DriverHome() {
       <Pressable onPress={() => navigation.navigate('KycUpload')} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, padding: 14, borderRadius: 14, backgroundColor: theme.colors.warningMuted, borderColor: theme.colors.warning, borderWidth: theme.borderWidths.subtle }}>
         <Ionicons name='time-outline' size={22} color={theme.colors.warning} />
         <View style={{ flex: 1 }}>
-          <Text style={{ color: theme.colors.warning, fontWeight: '800', textAlign: 'right' }}>
+          <Text style={{ color: theme.colors.warning, fontWeight: '800' }}>
             {isRejectedReview ? 'تم رفض طلبك، حدّث مستنداتك وأعد الإرسال' : 'حسابك لسه تحت المراجعة'}
           </Text>
-          <Text style={{ color: theme.colors.textSecondary, textAlign: 'right', marginTop: 2, fontSize: 12 }}>
+          <Text style={{ color: theme.colors.textSecondary, marginTop: 2, fontSize: 12 }}>
             {isRejectedReview ? 'اضغط هنا لتحديث المستندات وإعادة إرسال طلبك' : 'اضغط هنا لتعديل بيانات السيارة أو المستندات'}
           </Text>
         </View>
@@ -184,10 +190,10 @@ export default function DriverHome() {
         <Ionicons name={isOnline ? 'radio' : 'radio-outline'} size={20} color={isOnline ? theme.colors.onPrimary : theme.colors.textSecondary} />
       </View>
       <View style={{ flex: 1 }}>
-        <Text style={{ color: isOnline ? theme.colors.success : theme.colors.textPrimary, fontWeight: '800', textAlign: 'right' }}>
+        <Text style={{ color: isOnline ? theme.colors.success : theme.colors.textPrimary, fontWeight: '800'}}>
           {isOnline ? 'متصل الآن' : 'غير متصل'}
         </Text>
-        <Text style={{ color: theme.colors.textSecondary, textAlign: 'right', marginTop: 2, fontSize: 12 }}>
+        <Text style={{ color: theme.colors.textSecondary, marginTop: 2, fontSize: 12 }}>
           {isPendingReview ? 'استقبال الطلبات متاح بعد تفعيل الحساب' : isOnline ? 'استقبال طلبات الرحلات مفعّل' : 'اضغط لتفعيل استقبال الطلبات'}
         </Text>
       </View>
@@ -196,8 +202,8 @@ export default function DriverHome() {
 
     <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 6 }}>
     <View style={{ flex: 1 }}>
-      <Text style={{ ...theme.typography.display, color: theme.colors.textPrimary, textAlign: 'right' }}>طلبات الرحلات</Text>
-      <Text style={{ color: theme.colors.textSecondary, marginTop: 4, fontSize: 13, textAlign: 'right' }}>اضغط على رحلة لعرض التفاصيل وإرسال عرضك</Text>
+      <Text style={{ ...theme.typography.display, color: theme.colors.textPrimary }}>طلبات الرحلات</Text>
+      <Text style={{ color: theme.colors.textSecondary, marginTop: 4, fontSize: 13 }}>اضغط على رحلة لعرض التفاصيل وإرسال عرضك</Text>
       </View>
       {activeTrip?.id ? (
         <Pressable onPress={() => navigation.navigate('ActiveTrip')} style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 14, paddingVertical: 10, borderRadius: 999, backgroundColor: theme.colors.primary }}>
@@ -227,7 +233,7 @@ export default function DriverHome() {
                   <Text style={{ color: theme.colors.primary, fontWeight: '800' }}>{getLeaderboardInitials(item)}</Text>
                 </View>
               )}
-              <View style={{ flex: 1, alignItems: 'flex-end' }}>
+              <View style={{ flex: 1, alignItems: 'flex-start' }}>
                 <Text numberOfLines={1} style={{ fontWeight: '700', color: theme.colors.textPrimary }}>{name}</Text>
                 {item.user?.username ? <Text numberOfLines={1} style={{ color: theme.colors.textSecondary, fontSize: 11 }}>@{item.user.username}</Text> : null}
               </View>
@@ -235,18 +241,18 @@ export default function DriverHome() {
             <Text style={{ fontWeight: '800', color: theme.colors.textSecondary }}>{item.tripCount} رحلة</Text>
           </View>
         );
-      })}{myRank !== null && myRank > 5 ? <Text style={{ color: theme.colors.textSecondary, textAlign: 'right', fontSize: 12 }}>ترتيبك: #{myRank} · {myTripCount} رحلة</Text> : null}</View> : <Text style={{ fontSize: 13, color: theme.colors.textSecondary }}>لا توجد بيانات لليدر بورد حالياً.</Text>}
+      })}{myRank !== null && myRank > 5 ? <Text style={{ color: theme.colors.textSecondary, fontSize: 12 }}>ترتيبك: #{myRank} · {myTripCount} رحلة</Text> : null}</View> : <Text style={{ fontSize: 13, color: theme.colors.textSecondary }}>لا توجد بيانات لليدر بورد حالياً.</Text>}
     </View>
 
     {!isPendingReview && (error || statusError) ? (
       <View style={{ padding: 12, borderRadius: 12, backgroundColor: theme.colors.errorMuted, borderColor: theme.colors.error, borderWidth: theme.borderWidths.subtle }}>
-        <Text style={{ color: theme.colors.error, textAlign: 'right' }}>{error || statusError}</Text>
+        <Text style={{ color: theme.colors.error }}>{error || statusError}</Text>
       </View>
     ) : null}
 
-    {!isPendingReview && loading && !refreshing ? (
+    {!isPendingReview && loading && !refreshing && !initialLoaded ? (
       <View style={{ alignItems: 'center', paddingVertical: 50 }}><ActivityIndicator color={theme.colors.primary} /></View>
-    ) : !isPendingReview && !availableTrips.length ? (
+    ) : !isPendingReview && !visibleTrips.length ? (
       <View style={{ alignItems: 'center', paddingVertical: 60, gap: 8 }}>
         <Ionicons name={isOnline ? 'car-outline' : 'moon-outline'} size={34} color={theme.colors.textMuted} />
         <Text style={{ color: theme.colors.textSecondary, textAlign: 'center' }}>
@@ -255,13 +261,13 @@ export default function DriverHome() {
       </View>
     ) : null}
 
-    {!isPendingReview && availableTrips.map((trip: any) => (
+    {!isPendingReview && visibleTrips.map((trip: any) => (
       <Pressable key={trip.id} onPress={() => navigation.navigate('TripDetails', { trip })} style={{ padding: 16, gap: 10, borderRadius: 18, backgroundColor: theme.colors.surface, borderColor: theme.colors.border, borderWidth: theme.borderWidths.subtle }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
           <View style={{ width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center', backgroundColor: theme.colors.primaryMuted }}>
             <Ionicons name='navigate-circle' size={19} color={theme.colors.primary} />
           </View>
-          <Text style={{ flex: 1, color: theme.colors.textPrimary, fontWeight: '800', textAlign: 'right' }}>
+          <Text style={{ flex: 1, color: theme.colors.textPrimary, fontWeight: '800' }}>
             {trip.startName || 'نقطة البداية'} ← {trip.endName || 'الوجهة'}
           </Text>
           {socketTripIds.has(trip.id) ? <Text style={{ color: theme.colors.onPrimary, backgroundColor: theme.colors.success, overflow: 'hidden', borderRadius: 10, paddingHorizontal: 8, paddingVertical: 4, fontSize: 11, fontWeight: '800' }}>جديد</Text> : null}
@@ -275,8 +281,8 @@ export default function DriverHome() {
           {trip.route?.distanceKm ? <Text style={{ color: theme.colors.textSecondary, fontSize: 12 }}>{Number(trip.route.distanceKm).toFixed(1)} كم</Text> : null}
           {trip.route?.durationMin ? <Text style={{ color: theme.colors.textSecondary, fontSize: 12 }}>{Math.round(trip.route.durationMin)} دقيقة</Text> : null}
         </View>
-        {trip.scheduledTime ? <Text style={{ color: theme.colors.textSecondary, textAlign: 'right', fontSize: 12 }}>موعد الرحلة: {new Date(trip.scheduledTime).toLocaleString('ar-EG')}</Text> : null}
-        {trip.customerNote ? <Text style={{ color: theme.colors.textSecondary, textAlign: 'right', fontSize: 13 }}>{trip.customerNote}</Text> : null}
+        {trip.scheduledTime ? <Text style={{ color: theme.colors.textSecondary, fontSize: 12 }}>موعد الرحلة: {new Date(trip.scheduledTime).toLocaleString('ar-EG')}</Text> : null}
+        {trip.customerNote ? <Text style={{ color: theme.colors.textSecondary, fontSize: 13 }}>{trip.customerNote}</Text> : null}
       </Pressable>
     ))}
   </ScrollView>

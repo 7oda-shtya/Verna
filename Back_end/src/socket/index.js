@@ -78,6 +78,12 @@ export function disconnectUserSockets(userId) {
   ioInstance?.in(`user:${userId}`).disconnectSockets(true);
 }
 
+export async function removeDriverFromOnlineFeed(userId) {
+  if (!userId || !ioInstance) return;
+  await ioInstance.in(`user:${userId}`).socketsLeave(DRIVERS_ONLINE_ROOM);
+  driverRoomSocketsByUserId.delete(userId);
+}
+
 async function getTripForParticipant(tripId, userId) {
   if (!tripId || typeof tripId !== 'string') return null;
   return prisma.trip.findFirst({
@@ -199,10 +205,14 @@ export function initializeSocket(httpServer) {
       try {
         const user = await prisma.user.findUnique({
           where: { id: socket.data.userId },
-          select: { role: true, accountStatus: true },
+          select: { role: true, accountStatus: true, isOnline: true },
         });
         if (!user || user.role !== 'DRIVER' || user.accountStatus !== 'ACTIVE') {
           acknowledge?.({ success: false, message: 'الاشتراك متاح للسائقين أصحاب الحسابات المفعّلة فقط' });
+          return;
+        }
+        if (!user.isOnline) {
+          acknowledge?.({ success: false, message: 'فعّل استقبال الطلبات أولًا' });
           return;
         }
         await socket.join(DRIVERS_ONLINE_ROOM);

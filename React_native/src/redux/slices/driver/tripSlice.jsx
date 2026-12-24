@@ -57,6 +57,7 @@ const tripSlice = createSlice({
       state.availableTrips = state.availableTrips.filter(trip => trip.id !== action.payload);
       state.socketTripIds = state.socketTripIds.filter(id => id !== action.payload);
     },
+    clearAvailableTrips: state => { state.availableTrips = []; },
   },
   extraReducers: builder => builder
     .addCase(fetchAvailableTrips.pending, state => { state.loading = true; state.error = null; })
@@ -98,5 +99,5 @@ const tripSlice = createSlice({
     }),
 });
 
-export const { setActiveTrip, clearActiveTrip, clearTripError, updateOffer, upsertAvailableTrip, removeAvailableTrip } = tripSlice.actions;
+export const { setActiveTrip, clearActiveTrip, clearTripError, updateOffer, upsertAvailableTrip, removeAvailableTrip, clearAvailableTrips } = tripSlice.actions;
 export default tripSlice.reducer;

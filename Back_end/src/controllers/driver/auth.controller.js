@@ -4,7 +4,7 @@ import { prisma } from '../../db.js';
 import { catchAsync } from '../../utils/catchAsync.js';
 import { generateToken } from '../../utils/auth.helpers.js';
 import { generateReferralCode } from '../../utils/referral.js';
-import { clearAutoOffline } from '../../socket/index.js';
+import { clearAutoOffline, removeDriverFromOnlineFeed } from '../../socket/index.js';
 import { assertDriverCanGoOnline } from '../../services/driverStatus.js';
 import { withSignedKycDocuments } from '../../utils/kycDocuments.js';
 
@@ -208,6 +208,7 @@ export const toggleDriverStatus = catchAsync(async (req, res) => {
 	if (isOnline) assertDriverCanGoOnline(current);
 	const user = await prisma.user.update({ where: { id: current.id }, data: { isOnline }, select: { id: true, isOnline: true } });
 	if (!isOnline) clearAutoOffline(current.id);
+	if (!isOnline) await removeDriverFromOnlineFeed(current.id).catch(error => console.error('Failed to leave online feed:', error.message));
 	res.status(200).json({ success: true, data: user });
 });
 

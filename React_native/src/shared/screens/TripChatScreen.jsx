@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
@@ -75,11 +75,6 @@ export default function TripChatScreen({ route, navigation }) {
   const phone = otherParty.phone || otherParty.phoneNumber;
   const otherPartyName = otherParty.name || otherParty.username || 'محادثة الرحلة';
 
-  useLayoutEffect(() => {
-    navigation.setOptions({ headerShown: false });
-    return () => navigation.setOptions({ headerShown: true });
-  }, [navigation]);
-
   useFocusEffect(useCallback(() => {
     if (!tripId) return undefined;
     let cancelled = false;
@@ -152,7 +147,7 @@ export default function TripChatScreen({ route, navigation }) {
 
   return (
     <KeyboardAvoidingView behavior='padding' style={{ flex: 1, backgroundColor: colors.background }}>
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 14, paddingVertical: 10, borderBottomColor: colors.divider, borderBottomWidth: theme.borderWidths.subtle }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 14, paddingTop: insets.top + 10, paddingBottom: 10, borderBottomColor: colors.divider, borderBottomWidth: theme.borderWidths.subtle }}>
         <Pressable onPress={() => navigation.goBack()} accessibilityRole='button' accessibilityLabel='رجوع' style={{ width: 40, height: 40, alignItems: 'center', justifyContent: 'center', borderRadius: 20, backgroundColor: colors.surfaceElevated }}>
           <BackIcon size={20} color={colors.textPrimary} />
         </Pressable>

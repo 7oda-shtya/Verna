@@ -69,7 +69,7 @@ export default function ActiveTrip() {
   if (!trip && activeTripLoaded && ['BOOKED', 'STARTED'].includes(String(tripSnapshot?.status).toUpperCase())) {
     return <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: 16, padding: 28, backgroundColor: theme.colors.background }}>
       <Text style={{ color: theme.colors.textPrimary, fontSize: 20, fontWeight: '800', textAlign: 'center' }}>الرحلة اتلغت أو انتهت</Text>
-      <Pressable onPress={() => navigation.navigate('DriverTabs')} style={{ paddingHorizontal: 18, paddingVertical: 12, borderRadius: 12, backgroundColor: theme.colors.primary }}><Text style={{ color: theme.colors.onPrimary, fontWeight: '800' }}>رجوع للرئيسية</Text></Pressable>
+      <Pressable onPress={() => navigation.reset({ index: 0, routes: [{ name: 'DriverTabs' }] })} style={{ paddingHorizontal: 18, paddingVertical: 12, borderRadius: 12, backgroundColor: theme.colors.primary }}><Text style={{ color: theme.colors.onPrimary, fontWeight: '800' }}>رجوع للرئيسية</Text></Pressable>
     </View>;
   }
   if (!hasFullCoordinates(tripToShow)) {

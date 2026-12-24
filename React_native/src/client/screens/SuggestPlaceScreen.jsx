@@ -1,6 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { ActivityIndicator, Keyboard, Pressable, Text, View } from 'react-native'
-import * as Location from 'expo-location'
 import { Camera, Map as MapLibreMap, ViewAnnotation } from '@maplibre/maplibre-react-native'
 import { Ionicons } from '@expo/vector-icons'
 import BackIcon from '../../shared/components/BackIcon'
@@ -15,6 +14,8 @@ import AppTextField from '../../shared/components/AppTextField'
 import KeyboardStickyCard from '../../shared/components/KeyboardStickyCard'
 import MapControlButton from '../../shared/components/MapControlButton'
 import useMapControlsTop from '../../shared/hooks/useMapControlsTop'
+import useMyLocation from '../hooks/useMyLocation'
+import UserLocationMarker from '../components/map/UserLocationMarker'
 
 const DEFAULT_LOCATION = { lat: 30.0444, lng: 31.2357 }
 const SUGGEST_PLACE_MAP_STYLES = Object.fromEntries(
@@ -26,6 +27,7 @@ const SuggestPlaceScreen = () => {
   const { theme } = useTheme()
   const { colors } = theme
   const mapControlsTop = useMapControlsTop()
+  const { locate, silentLocate, locating, userLocation } = useMyLocation()
   const cameraRef = useRef(null)
   const [pin, setPin] = useState(DEFAULT_LOCATION)
   const [mapStyle, setMapStyle] = useState('standard')
@@ -38,16 +40,12 @@ const SuggestPlaceScreen = () => {
   const [submitting, setSubmitting] = useState(false)
 
   useEffect(() => {
-    Location.getForegroundPermissionsAsync()
-      .then(permission => permission.status === 'granted' ? Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced }) : null)
-      .then(location => {
-        if (!location) return
-        const current = { lat: location.coords.latitude, lng: location.coords.longitude }
-        setPin(current)
-        cameraRef.current?.easeTo({ center: [current.lng, current.lat], zoom: 14, duration: 500 })
-      })
-      .catch(() => {})
-  }, [])
+    silentLocate().then(current => {
+      if (!current) return
+      setPin(prev => prev === DEFAULT_LOCATION ? current : prev)
+      cameraRef.current?.easeTo({ center: [current.lng, current.lat], zoom: 14, duration: 500 })
+    })
+  }, [silentLocate])
 
   const submit = async () => {
     if (!name.trim()) {
@@ -89,6 +87,11 @@ const SuggestPlaceScreen = () => {
             }}
           >
             <Camera ref={cameraRef} initialViewState={{ center: [pin.lng, pin.lat], zoom: 12 }} maxZoom={19} />
+            {isValidCoordinate(userLocation) ? (
+              <ViewAnnotation id='user-location' lngLat={[userLocation.lng, userLocation.lat]} anchor='center'>
+                <UserLocationMarker />
+              </ViewAnnotation>
+            ) : null}
             <ViewAnnotation
               id='suggested-place'
               lngLat={[pin.lng, pin.lat]}
@@ -126,11 +129,15 @@ const SuggestPlaceScreen = () => {
           <Text style={{ color: colors.textPrimary, textAlign: 'right', fontSize: 12 }}>اضغط على الخريطة أو اسحب العلامة لتحديد المكان</Text>
         </View>
         <MapControlButton
-          onPress={() => cameraRef.current?.easeTo({ center: [pin.lng, pin.lat], zoom: 14, duration: 500 })}
-          accessibilityLabel='إعادة توسيط الخريطة'
+          disabled={locating}
+          onPress={async () => {
+            const p = await locate()
+            if (p) cameraRef.current?.easeTo({ center: [p.lng, p.lat], zoom: 16, duration: 600 })
+          }}
+          accessibilityLabel='تحديد موقعي'
           style={{ position: 'absolute', bottom: 12, start: 12 }}
         >
-          <Ionicons name='locate' size={20} color={colors.primary} />
+          {locating ? <ActivityIndicator size='small' color={colors.primary} /> : <Ionicons name='locate' size={20} color={colors.primary} />}
         </MapControlButton>
         <MapStyleModal
           currentStyle={mapStyle}
